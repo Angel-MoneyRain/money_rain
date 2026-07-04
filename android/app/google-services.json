@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "613293227990",
+    "project_id": "moneyrain-app",
+    "storage_bucket": "moneyrain-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:613293227990:android:d65e40f86ec3a00ccfee77",
+        "android_client_info": {
+          "package_name": "com.usuario.money_rain"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "613293227990-dmk19ala5ul6raqd170n2bt0so47dpss.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDCFmzFX56fsbVOJXdFcTlfhItbMXOOp9k"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "613293227990-dmk19ala5ul6raqd170n2bt0so47dpss.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
