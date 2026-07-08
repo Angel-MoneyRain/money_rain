@@ -7,12 +7,57 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:613293227990:android:d65e40f86ec3a00ccfee77",
+        "mobilesdk_app_id": "1:613293227990:android:6a3ea13203ec401acfee77",
         "android_client_info": {
           "package_name": "com.usuario.money_rain"
         }
       },
       "oauth_client": [
+        {
+          "client_id": "613293227990-t2qnuhf78dphev8rib2pdb3i0obs50o4.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.usuario.money_rain",
+            "certificate_hash": "9e3fcda026c9908f211d2ff99fe57584b7ae9726"
+          }
+        },
+        {
+          "client_id": "613293227990-dmk19ala5ul6raqd170n2bt0so47dpss.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDCFmzFX56fsbVOJXdFcTlfhItbMXOOp9k"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "613293227990-dmk19ala5ul6raqd170n2bt0so47dpss.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:613293227990:android:d65e40f86ec3a00ccfee77",
+        "android_client_info": {
+          "package_name": "com.usuario.moneyrain"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "613293227990-u0r7prcmq692lmsktldbu8f7jc196i9m.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.usuario.moneyrain",
+            "certificate_hash": "9e3fcda026c9908f211d2ff99fe57584b7ae9726"
+          }
+        },
         {
           "client_id": "613293227990-dmk19ala5ul6raqd170n2bt0so47dpss.apps.googleusercontent.com",
           "client_type": 3

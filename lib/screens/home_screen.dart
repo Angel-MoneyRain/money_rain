@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart'; // ¡Esta es vital!
+import 'package:money_rain/screens/login_screen.dart'; // Ajusta esto según tu estructura de carpetas
+import 'community_screen.dart'; // Asegúrate de que la ruta sea correcta
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -12,14 +15,30 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
 
+  @override
+  void initState() {
+    super.initState();
+    checkAuth(); // Llamamos a la función al iniciar la pantalla
+  }
+
+  void checkAuth() {
+    User? user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      print("¡Conexión exitosa! El usuario es: ${user.email}");
+    } else {
+      print("Aún no hay nadie logueado");
+    }
+  }
+
   // Lista de pantallas
-  final List<Widget> _widgetOptions = <Widget>[
-    AppsScreen(), 
-    const Center(child: Text('Sección de Comunidad')),
-    const Center(child: Text('Sobre la App')),
+  final List<Widget> _pages = <Widget>[
+    AppsScreen(),
+    const CommunityScreen(),
+    const Center(child: Text('Sobre la app')),
     const Center(child: Text('Check-in')),
-    const Center(child: Text('Apoya el proyecto')),
+    const Center(child: Text('Apoyo')),
   ];
+  
 
   void _onItemTapped(int index) {
     setState(() {
@@ -32,6 +51,19 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.purple[800],
+        centerTitle: true, // <--- Esto centra el título
+        // El icono de salir ahora va aquí, a la izquierda
+        leading: IconButton(
+          icon: const Icon(Icons.logout, color: Colors.white),
+          onPressed: () async {
+            await FirebaseAuth.instance.signOut();
+            if (!context.mounted) return;
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (context) => const LoginScreen()),
+            );
+          },
+        ),
         title: Text('MoneyRain', style: GoogleFonts.dancingScript(fontSize: 32, fontWeight: FontWeight.bold, color: Colors.yellowAccent)),
         actions: [
           Padding(
@@ -56,13 +88,19 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       body: Column(
         children: [
-          Expanded(child: _widgetOptions.elementAt(_selectedIndex)),
-          Container(
-            height: 50, width: double.infinity, color: Colors.black12,
-            child: const Center(child: Text('Espacio para Banner de Anuncio')),
-          ),
-        ],
-      ),
+        // 1. La pantalla que cambia según el botón
+        Expanded(
+          child: _pages[_selectedIndex],
+        ),
+        // 2. El Banner de Anuncio que siempre se queda abajo
+        Container(
+          height: 50,
+          width: double.infinity,
+          color: Colors.black12,
+          child: const Center(child: Text("Espacio para Banner de Anuncio")),
+        ),
+      ],
+    ),
       bottomNavigationBar: BottomNavigationBar(
         type: BottomNavigationBarType.fixed,
         backgroundColor: Colors.purple[800],
@@ -70,7 +108,7 @@ class _HomeScreenState extends State<HomeScreen> {
         unselectedItemColor: Colors.white70,
         currentIndex: _selectedIndex,
         onTap: _onItemTapped,
-        items: const <BottomNavigationBarItem>[
+        items: const [
           BottomNavigationBarItem(icon: Icon(Icons.apps), label: 'Apps'),
           BottomNavigationBarItem(icon: Icon(Icons.people), label: 'Comunidad'),
           BottomNavigationBarItem(icon: Icon(Icons.info), label: 'Sobre'),
