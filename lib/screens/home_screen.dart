@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart'; // ¡Esta es vital!
 import 'package:money_rain/screens/login_screen.dart'; // Ajusta esto según tu estructura de carpetas
 import 'community_screen.dart'; // Asegúrate de que la ruta sea correcta
+import 'notifications_panel.dart'; // Asegúrate de que la ruta sea correcta
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -64,8 +65,34 @@ class _HomeScreenState extends State<HomeScreen> {
             );
           },
         ),
-        title: Text('MoneyRain', style: GoogleFonts.dancingScript(fontSize: 32, fontWeight: FontWeight.bold, color: Colors.yellowAccent)),
+        title: Text('MoneyRain', style: GoogleFonts.dancingScript(fontSize: 30, fontWeight: FontWeight.bold, color: Colors.yellowAccent)),
         actions: [
+          Stack(
+            alignment: Alignment.topRight,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.notifications, color: Colors.white),
+                onPressed: () {
+                  showModalBottomSheet(
+                    context: context,
+                    isScrollControlled: true,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
+                      ),
+                      builder: (context) => const NotificationsPanel(), // Asegúrate de importar tu panel
+                    );
+                  },
+                ),
+              // Este es el puntito rojo que indica "novedades"
+              const Padding(
+                padding: EdgeInsets.only(top: 19, right: 19),
+                child: CircleAvatar(
+                  radius: 5,
+                  backgroundColor: Colors.red,
+                ),
+              ),
+            ],
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
             child: Column(
