@@ -17,18 +17,21 @@ class NotificationsPanel extends StatelessWidget {
           Expanded(
             child: StreamBuilder<QuerySnapshot>(
               // Escuchamos la colección 'notificaciones'
-              stream: FirebaseFirestore.instance.collection('notificaciones').orderBy('fecha', descending: true).snapshots(),
+              stream: FirebaseFirestore.instance.collection('notificaciones').snapshots(),
               builder: (context, snapshot) {
                 if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
                 
                 final docs = snapshot.data!.docs;
+                print("DEBUG: Se encontraron ${docs.length} documentos."); // <--- AGREGA ESTO
                 if (docs.isEmpty) return const Center(child: Text("Sin notificaciones nuevas"));
 
                 return ListView.builder(
                   itemCount: docs.length,
                   itemBuilder: (context, index) {
-                    var data = docs[index].data() as Map<String, dynamic>;
-                    return _buildNotificationTile(context, data);
+                    var doc = docs[index]; // Obtenemos el documento completo
+                    var data = doc.data() as Map<String, dynamic>;
+                    var id = doc.id; // ¡Este es el ID necesario!
+                    return _buildNotificationTile(context, data, id);
                   },
                 );
               },
@@ -48,26 +51,52 @@ class NotificationsPanel extends StatelessWidget {
     }
   }
 
-  Widget _buildNotificationTile(BuildContext context, Map<String, dynamic> data) {
-  return Card(
-    margin: const EdgeInsets.only(bottom: 10),
-    child: ListTile(
-      leading: Icon(_getIconForType(data['tipo']), color: Colors.purple),
-      title: Text(data['titulo'] ?? 'Nueva notificación'),
-      subtitle: Text(data['mensaje'] ?? ''),
-      onTap: () async {
-        if (data['tipo'] == 'aviso' && data['avisoId'] != null) {
-          // 1. Buscamos el aviso completo en Firestore usando el ID
-          Navigator.pop(context);
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => AvisosScreen(avisoIdDestino: data['avisoId']),
-            ),
-          );
-        }
-      },
-    )
-  );
-}
+  Widget _buildNotificationTile(BuildContext context, Map<String, dynamic> data, String id) {
+
+    bool esNoLeido = data['leido'] == false || data['leido'] == null;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      // APLICAMOS EL COLOR DE RESALTADO AQUÍ:
+      color: esNoLeido ? Colors.blue[50] : Colors.white,
+      child: ListTile(
+        leading: Stack(
+          alignment: Alignment.topRight,
+          children: [
+            Icon(_getIconForType(data['tipo']), color: Colors.purple),
+            // Usamos la variable 'esLeido' para el punto rojo
+            if (esNoLeido)
+              Container(
+                width: 10,
+                height: 10,
+                decoration: const BoxDecoration(
+                  color: Colors.red,
+                  shape: BoxShape.circle,
+                ),
+              ),
+          ],
+        ),
+        title: Text(
+          data['titulo'] ?? 'Nueva notificación',
+          style: TextStyle(fontWeight: esNoLeido ? FontWeight.bold : FontWeight.normal),
+        ),
+        subtitle: Text(data['mensaje'] ?? ''),
+        onTap: () async {
+          // Marcamos como leído
+          await FirebaseFirestore.instance.collection('notificaciones')
+            .doc(id)
+            .update({'leido': true});
+
+          if (data['tipo'] == 'aviso' && data['avisoId'] != null) {
+            Navigator.pop(context);
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => AvisosScreen(avisoIdDestino: data['avisoId']),
+              ),
+            );
+          }
+        },
+      ),
+    );
+  }
 }

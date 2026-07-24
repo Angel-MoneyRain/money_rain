@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart'; // ¡Esta es vital!
-import 'package:money_rain/screens/login_screen.dart'; // Ajusta esto según tu estructura de carpetas
-import 'community_screen.dart'; // Asegúrate de que la ruta sea correcta
-import 'notifications_panel.dart'; // Asegúrate de que la ruta sea correcta
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:money_rain/screens/entretenimiento_screen.dart';
+import 'package:money_rain/screens/login_screen.dart';
+import 'community_screen.dart';
+import 'notifications_panel.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -19,7 +21,14 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    checkAuth(); // Llamamos a la función al iniciar la pantalla
+    checkAuth();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        verificarNombreUsuario(context, user.uid);
+      }
+    });
   }
 
   void checkAuth() {
@@ -31,16 +40,137 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> verificarNombreUsuario(BuildContext context, String userId) async {
+    final userDoc = await FirebaseFirestore.instance.collection('usuarios').doc(userId).get();
+
+    if (!userDoc.exists || userDoc.data()?['nombreUsuario'] == null || (userDoc.data()?['nombreUsuario'] as String).isEmpty) {
+      if (context.mounted) {
+        _mostrarDialogoCrearNombre(context, userId);
+      }
+    }
+  }
+
+  void _mostrarDialogoCrearNombre(BuildContext context, String userId) {
+    final TextEditingController controladorNombre = TextEditingController();
+    final user = FirebaseAuth.instance.currentUser;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => WillPopScope(
+        onWillPop: () async => false,
+        child: AlertDialog(
+          title: const Text("Elige tu Nombre de Usuario"),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text("Este nombre aparecerá en tus comprobantes y en la comunidad."),
+              const SizedBox(height: 15),
+              TextField(
+                controller: controladorNombre,
+                decoration: const InputDecoration(
+                  labelText: "Nombre de usuario",
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            ElevatedButton(
+              onPressed: () async {
+                String nuevoNombre = controladorNombre.text.trim();
+                if (nuevoNombre.length < 3) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text("El nombre debe tener al menos 3 caracteres")),
+                  );
+                  return;
+                }
+
+                var existeNombre = await FirebaseFirestore.instance
+                    .collection('usuarios')
+                    .where('nombreUsuario', isEqualTo: nuevoNombre)
+                    .get();
+
+                if (existeNombre.docs.isNotEmpty) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text("Ese nombre ya está en uso, elige otro.")),
+                    );
+                  }
+                  return;
+                }
+
+                await FirebaseFirestore.instance.collection('usuarios').doc(userId).set({
+                  'userId': userId,
+                  'email': user?.email ?? '',
+                  'nombreUsuario': nuevoNombre,
+                  'nivel': 1,
+                  'experiencia': 0,
+                }, SetOptions(merge: true));
+
+                if (context.mounted) {
+                  Navigator.pop(context);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text("¡Nombre guardado con éxito!")),
+                  );
+                }
+              },
+              child: const Text("Guardar y Continuar"),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // === FUNCIÓN AUXILIAR COLOCADA CORRECTAMENTE FUERA DEL BUILD ===
+  Map<String, dynamic> _calcularNivelYProgreso(int expActual) {
+    int nivel = 0;
+    int expNecesariaParaSiguiente = 50; // Meta inicial para salir del Nivel 0
+
+    // Si ya estás en nivel 1 o más, usamos una fórmula exponencial progresiva
+    if (expActual >= 50) {
+      expActual -= 50; // Descontamos los primeros 50 del nivel 0
+      nivel = 1;
+      expNecesariaParaSiguiente = 150; // Meta para pasar al nivel 2
+
+      // Ciclo para los niveles siguientes con dificultad ascendente
+      while (expActual >= expNecesariaParaSiguiente && nivel < 10) {
+        expActual -= expNecesariaParaSiguiente;
+        nivel++;
+        // Incrementa la exigencia de EXP de forma acumulativa para los siguientes niveles
+        expNecesariaParaSiguiente = nivel * 150 + 100; 
+      }
+    }
+
+    // Si ya llegó al nivel máximo (Nivel 10), congelamos la barra al 100%
+    if (nivel >= 10) {
+      return {
+        'nivel': 10,
+        'expActual': 0,
+        'expNecesaria': 1,
+        'porcentaje': 1.0,
+      };
+    }
+
+    double porcentaje = expActual / expNecesariaParaSiguiente;
+
+    return {
+      'nivel': nivel,
+      'expActual': expActual,
+      'expNecesaria': expNecesariaParaSiguiente,
+      'porcentaje': porcentaje.clamp(0.0, 1.0),
+    };
+  }
+
   // Lista de pantallas
   final List<Widget> _pages = <Widget>[
     AppsScreen(),
     const CommunityScreen(),
-    const Center(child: Text('Sobre la app')),
-    const Center(child: Text('Check-in')),
-    const Center(child: Text('Apoyo')),
+    const Center(child: Text('Sobre la app')), // (Si "Sobre" está aquí provisional, luego también puedes crearle su archivo)
+    const EntretenimientoScreen(), // <--- Aquí llamas a la nueva pantalla
   ];
   
-
   void _onItemTapped(int index) {
     setState(() {
       _selectedIndex = index;
@@ -49,11 +179,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final currentUser = FirebaseAuth.instance.currentUser;
+    final String currentUserId = currentUser?.uid ?? '';
+
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.purple[800],
-        centerTitle: true, // <--- Esto centra el título
-        // El icono de salir ahora va aquí, a la izquierda
+        centerTitle: true,
         leading: IconButton(
           icon: const Icon(Icons.logout, color: Colors.white),
           onPressed: () async {
@@ -65,69 +197,118 @@ class _HomeScreenState extends State<HomeScreen> {
             );
           },
         ),
-        title: Text('MoneyRain', style: GoogleFonts.dancingScript(fontSize: 30, fontWeight: FontWeight.bold, color: Colors.yellowAccent)),
-        actions: [
-          Stack(
-            alignment: Alignment.topRight,
-            children: [
-              IconButton(
-                icon: const Icon(Icons.notifications, color: Colors.white),
-                onPressed: () {
-                  showModalBottomSheet(
-                    context: context,
-                    isScrollControlled: true,
-                    shape: const RoundedRectangleBorder(
-                      borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
-                      ),
-                      builder: (context) => const NotificationsPanel(), // Asegúrate de importar tu panel
-                    );
-                  },
-                ),
-              // Este es el puntito rojo que indica "novedades"
-              const Padding(
-                padding: EdgeInsets.only(top: 19, right: 19),
-                child: CircleAvatar(
-                  radius: 5,
-                  backgroundColor: Colors.red,
-                ),
-              ),
-            ],
+        title: Text(
+          'MoneyRain',
+          style: GoogleFonts.dancingScript(
+            fontSize: 30,
+            fontWeight: FontWeight.bold,
+            color: Colors.yellowAccent,
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                const Text('Nivel 1', style: TextStyle(fontSize: 10, color: Colors.white)),
-                Container(
-                  width: 100, height: 10,
-                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(5), color: Colors.white24),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(5),
-                    child: const LinearProgressIndicator(value: 0.4, backgroundColor: Colors.transparent, valueColor: AlwaysStoppedAnimation<Color>(Colors.greenAccent)),
+        ),
+        actions: [
+          StreamBuilder<QuerySnapshot>(
+            stream: FirebaseFirestore.instance.collection('notificaciones').snapshots(),
+            builder: (context, snapshot) {
+              int noLeidas = 0;
+              if (snapshot.hasData) {
+                noLeidas = snapshot.data!.docs.where((doc) {
+                  var data = doc.data() as Map<String, dynamic>;
+                  return data['leido'] != true;
+                }).length;
+              }
+
+              return Stack(
+                alignment: Alignment.topRight,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.notifications, color: Colors.white),
+                    onPressed: () {
+                      showModalBottomSheet(
+                        context: context,
+                        isScrollControlled: true,
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
+                        ),
+                        builder: (context) => const NotificationsPanel(),
+                      );
+                    },
                   ),
+                  if (noLeidas > 0)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 12, right: 12),
+                      child: CircleAvatar(
+                        radius: 5,
+                        backgroundColor: Colors.red,
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+          
+          // Barra de nivel dinámica conectada a Firestore
+          StreamBuilder<DocumentSnapshot>(
+            stream: currentUserId.isNotEmpty
+                ? FirebaseFirestore.instance.collection('usuarios').doc(currentUserId).snapshots()
+                : const Stream.empty(),
+            builder: (context, userSnapshot) {
+              int expTotal = 0;
+              if (userSnapshot.hasData && userSnapshot.data!.exists) {
+                var userData = userSnapshot.data!.data() as Map<String, dynamic>? ?? {};
+                expTotal = userData['experiencia'] ?? 0;
+              }
+
+              var datosProgreso = _calcularNivelYProgreso(expTotal);
+              int nivelActual = datosProgreso['nivel'];
+              double porcentajeBarra = datosProgreso['porcentaje'];
+
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      'Nivel $nivelActual',
+                      style: const TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 2),
+                    Container(
+                      width: 90,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(5),
+                        color: Colors.white24,
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(5),
+                        child: LinearProgressIndicator(
+                          value: porcentajeBarra,
+                          backgroundColor: Colors.transparent,
+                          valueColor: const AlwaysStoppedAnimation<Color>(Colors.greenAccent),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              );
+            },
           ),
         ],
       ),
       body: Column(
         children: [
-        // 1. La pantalla que cambia según el botón
-        Expanded(
-          child: _pages[_selectedIndex],
-        ),
-        // 2. El Banner de Anuncio que siempre se queda abajo
-        Container(
-          height: 50,
-          width: double.infinity,
-          color: Colors.black12,
-          child: const Center(child: Text("Espacio para Banner de Anuncio")),
-        ),
-      ],
-    ),
+          Expanded(
+            child: _pages[_selectedIndex],
+          ),
+          Container(
+            height: 50,
+            width: double.infinity,
+            color: Colors.black12,
+            child: const Center(child: Text("Espacio para Banner de Anuncio")),
+          ),
+        ],
+      ),
       bottomNavigationBar: BottomNavigationBar(
         type: BottomNavigationBarType.fixed,
         backgroundColor: Colors.purple[800],
@@ -139,8 +320,7 @@ class _HomeScreenState extends State<HomeScreen> {
           BottomNavigationBarItem(icon: Icon(Icons.apps), label: 'Apps'),
           BottomNavigationBarItem(icon: Icon(Icons.people), label: 'Comunidad'),
           BottomNavigationBarItem(icon: Icon(Icons.info), label: 'Sobre'),
-          BottomNavigationBarItem(icon: Icon(Icons.check_circle), label: 'Check-in'),
-          BottomNavigationBarItem(icon: Icon(Icons.attach_money), label: 'Apoyo'),
+          BottomNavigationBarItem(icon: Icon(Icons.sports_esports), label: 'Entretenimiento'),
         ],
       ),
     );
@@ -148,8 +328,17 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 // AQUÍ EMPIEZA LA PANTALLA DE APPS QUE PEDISTE
-class AppsScreen extends StatelessWidget {
-  // Opciones actualizadas según tus requerimientos
+// 1. Esta es la clase del Widget principal
+class AppsScreen extends StatefulWidget {
+  const AppsScreen({super.key});
+
+  @override
+  State<AppsScreen> createState() => _AppsScreenState();
+}
+
+// 2. Esta es la clase del Estado que ya estabas escribiendo
+class _AppsScreenState extends State<AppsScreen> {
+  // Opciones actualizadas según requerimientos previos
   final List<Map<String, dynamic>> opciones = [
     {'title': 'Todas las aplicaciones', 'icon': Icons.apps_outlined},
     {'title': 'Categorías', 'icon': Icons.category_outlined},
@@ -157,54 +346,219 @@ class AppsScreen extends StatelessWidget {
     {'title': 'Filtros', 'icon': Icons.filter_list},
   ];
 
-  AppsScreen({super.key});
+  RewardedAd? _rewardedAd;
+  bool _isAdLoaded = false;
 
   @override
-  Widget build(BuildContext context) {
-    return ListView.builder(
-      padding: const EdgeInsets.all(10),
-      itemCount: opciones.length,
-      itemBuilder: (context, index) {
-        return Card(
-          elevation: 2,
-          margin: const EdgeInsets.symmetric(vertical: 8),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          child: ListTile(
-            leading: Icon(opciones[index]['icon'], color: Colors.purple[800]),
-            title: Text(
-              opciones[index]['title'],
-              style: const TextStyle(fontWeight: FontWeight.w500),
-            ),
-            trailing: const Icon(Icons.arrow_forward_ios, size: 16, color: Colors.grey),
-            onTap: () {
-              if (opciones[index]['title'] == 'Todas las aplicaciones') {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => AllAppsScreen()),
-                );
-              } else if (opciones[index]['title'] == 'Categorías') {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => const CategoriesScreen()),
-                );
-              } else if (opciones[index]['title'] == 'Métodos de retiro') {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => const WithdrawalScreen()),
-                );
-              } else if (opciones[index]['title'] == 'Filtros') {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => const FiltersScreen()),
-                );
-              }
-            },
-          ),
-        );
+  void initState() {
+    super.initState();
+    _cargarAnuncioPremio();
+  }
+
+  void _cargarAnuncioPremio() {
+    const String adUnitIdPrueba = 'ca-app-pub-3940256099942544/5224354917';
+
+    RewardedAd.load(
+      adUnitId: adUnitIdPrueba,
+      request: const AdRequest(),
+      rewardedAdLoadCallback: RewardedAdLoadCallback(
+        onAdLoaded: (RewardedAd ad) {
+          setState(() {
+            _rewardedAd = ad;
+            _isAdLoaded = true;
+          });
+          _configurarCallbacksAd();
+        },
+        onAdFailedToLoad: (LoadAdError error) {
+          debugPrint('El anuncio premiado falló al cargar: $error');
+          setState(() {
+            _isAdLoaded = false;
+          });
+        },
+      ),
+    );
+  }
+
+  void _configurarCallbacksAd() {
+    _rewardedAd?.fullScreenContentCallback = FullScreenContentCallback(
+      onAdDismissedFullScreenContent: (RewardedAd ad) {
+        ad.dispose();
+        _cargarAnuncioPremio();
+      },
+      onAdFailedToShowFullScreenContent: (RewardedAd ad, AdError error) {
+        ad.dispose();
+        _cargarAnuncioPremio();
       },
     );
   }
+
+  Future<void> _verAnuncioYReclamar() async {
+    final currentUser = FirebaseAuth.instance.currentUser;
+    if (currentUser == null) return;
+
+    final userRef = FirebaseFirestore.instance.collection('usuarios').doc(currentUser.uid);
+
+    try {
+      final docSnapshot = await userRef.get();
+      if (!docSnapshot.exists) return;
+
+      final data = docSnapshot.data() as Map<String, dynamic>;
+      final Timestamp? ultimoCheckIn = data['ultimoCheckInAnuncio'];
+
+      if (ultimoCheckIn != null) {
+        DateTime ultimaFecha = ultimoCheckIn.toDate();
+        DateTime ahora = DateTime.now();
+
+        if (ultimaFecha.year == ahora.year &&
+            ultimaFecha.month == ahora.month &&
+            ultimaFecha.day == ahora.day) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Ya reclamaste tu recompensa de hoy. ¡Vuelve mañana! ⏳'),
+              backgroundColor: Colors.orange,
+            ),
+          );
+          return;
+        }
+      }
+
+      if (_isAdLoaded && _rewardedAd != null) {
+        _rewardedAd!.show(
+          onUserEarnedReward: (AdWithoutView ad, RewardItem reward) async {
+            const int expGanada = 20;
+
+            await FirebaseFirestore.instance.runTransaction((transaction) async {
+              final snapshot = await transaction.get(userRef);
+              if (!snapshot.exists) return;
+
+              int expActual = snapshot.data()?['experiencia'] ?? 0;
+              int nuevaExp = expActual + expGanada;
+
+              // Calculamos el nivel según la nueva tabla de progresión
+              int nuevoNivel = 0;
+              if (nuevaExp >= 4000) {
+                nuevoNivel = 10;
+              } else if (nuevaExp >= 3000) {
+                nuevoNivel = 9;
+              } else if (nuevaExp >= 2300) {
+                nuevoNivel = 8;
+              } else if (nuevaExp >= 1700) {
+                nuevoNivel = 7;
+              } else if (nuevaExp >= 1200) {
+                nuevoNivel = 6;
+              } else if (nuevaExp >= 800) {
+                nuevoNivel = 5;
+              } else if (nuevaExp >= 500) {
+                nuevoNivel = 4;
+              } else if (nuevaExp >= 300) {
+                nuevoNivel = 3;
+              } else if (nuevaExp >= 150) {
+                nuevoNivel = 2;
+              } else if (nuevaExp >= 50) {
+                nuevoNivel = 1;
+              } else {
+                nuevoNivel = 0;
+              }
+
+              transaction.update(userRef, {
+                'experiencia': nuevaExp,
+                'level': nuevoNivel,       // Cubre si tu app lee 'level'
+                'nivel': nuevoNivel,       // Cubre si tu app lee 'nivel'
+                'ultimoCheckInAnuncio': FieldValue.serverTimestamp(),
+              });
+            });
+
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('¡Anuncio completado! Has ganado +20 de EXP ⭐'),
+                backgroundColor: Colors.green,
+              ),
+            );
+          },
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('El anuncio se está cargando, intenta de novo en unos segundos.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+        _cargarAnuncioPremio();
+      }
+    } catch (e) {
+      debugPrint("Error al validar el check-in diario: $e");
+    }
+  }
+
+  @override
+  void dispose() {
+    _rewardedAd?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const Color colorMoneyRain = Color(0xFFFFD700);
+
+    return Column(
+      children: [
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.all(10),
+            itemCount: opciones.length,
+            itemBuilder: (context, index) {
+              return Card(
+                elevation: 2,
+                margin: const EdgeInsets.symmetric(vertical: 8),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                child: ListTile(
+                  leading: Icon(opciones[index]['icon'], color: Colors.purple[800]),
+                  title: Text(
+                    opciones[index]['title'],
+                    style: const TextStyle(fontWeight: FontWeight.w500),
+                  ),
+                  trailing: const Icon(Icons.arrow_forward_ios, size: 16, color: Colors.grey),
+                  onTap: () {
+                    // Navegaciones...
+                  },
+                ),
+              );
+            },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
+          child: ElevatedButton.icon(
+            onPressed: _verAnuncioYReclamar,
+            icon: const Icon(
+              Icons.play_circle_fill,
+              color: Colors.black87,
+            ),
+            label: const Text(
+              'Check-in Diario (Ver anuncio)',
+              style: TextStyle(
+                color: Colors.black87,
+                fontWeight: FontWeight.bold,
+                fontSize: 15,
+              ),
+            ),
+            style: ElevatedButton.styleFrom(
+              backgroundColor:  Colors.amber[100],
+              minimumSize: const Size(double.infinity, 48),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+              elevation: 3,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
+
 class AllAppsScreen extends StatelessWidget {
   const AllAppsScreen({super.key});
 
@@ -212,39 +566,74 @@ class AllAppsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Todas las aplicaciones')),
-      body: StreamBuilder<QuerySnapshot>(
-        // Usamos 'apps' que es el nombre de tu colección
-        stream: FirebaseFirestore.instance.collection('apps').snapshots(),
-        builder: (context, snapshot) {
-          if (snapshot.hasError) return const Center(child: Text('Error al cargar datos'));
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
+      body: StreamBuilder<DocumentSnapshot>(
+        // 1. Escuchamos al usuario para saber sus favoritos
+        stream: FirebaseFirestore.instance.collection('usuarios').doc(FirebaseAuth.instance.currentUser!.uid).snapshots(),
+        builder: (context, userSnapshot) {
+          // Si aún no carga el usuario, mostramos carga
+          if (!userSnapshot.hasData) return const Center(child: CircularProgressIndicator());
 
-          final data = snapshot.requireData;
+          // Obtenemos la lista de favoritos del usuario
+          var userDoc = userSnapshot.data!.data() as Map<String, dynamic>? ?? {};
+          List<dynamic> favoritas = userDoc['appsFavoritas'] ?? [];
 
-          return ListView.builder(
-            itemCount: data.size,
-            itemBuilder: (context, index) {
-              var app = data.docs[index];
-              
-              // Accedemos a los campos de tu base de datos
-              String nombre = app['nombre'] ?? 'Sin nombre';
-              List categorias = app['categorias'] ?? [];
-              var minimoRetiro = app['minimo_retiro'] ?? 0;
+          // 2. Aquí empieza TU CÓDIGO ACTUAL
+          return StreamBuilder<QuerySnapshot>(
+            stream: FirebaseFirestore.instance.collection('apps').snapshots(),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) return const Center(child: Text('Error al cargar datos'));
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
 
-              return Card(
-                margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                child: ListTile(
-                  leading: const Icon(Icons.apps, color: Colors.purple),
-                  title: Text(nombre),
-                  subtitle: Text('Categorías: ${categorias.join(', ')}'),
-                  trailing: Text('\$$minimoRetiro'),
-                  onTap: () {
-                    // Aquí podremos navegar al detalle de la app
-                    print('Seleccionaste: $nombre');
-                  },
-                ),
+              final data = snapshot.requireData;
+
+              return ListView.builder(
+                itemCount: data.size,
+                itemBuilder: (context, index) {
+                  var app = data.docs[index];
+                  String nombre = app['nombre'] ?? 'Sin nombre';
+                  List categorias = app['categorias'] ?? [];
+                  var minimoRetiro = app['minimo_retiro'] ?? 0;
+                  String appId = app.id; // ¡ID necesario para marcar favorito!
+
+                  return Card(
+                    margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    child: ListTile(
+                      leading: const Icon(Icons.apps, color: Colors.purple),
+                      title: Text(nombre),
+                      subtitle: Text('Categorías: ${categorias.join(', ')}'),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('\$$minimoRetiro'),
+                          const SizedBox(width: 8),
+                          IconButton(
+                            icon: Icon(
+                              // Lógica: si el ID está en la lista, corazón lleno, si no, vacío
+                              favoritas.contains(appId) ? Icons.favorite : Icons.favorite_border,
+                              color: Colors.red,
+                            ),
+                            onPressed: () {
+                              // Acción: Agregar o quitar de Firebase
+                              final userId = FirebaseAuth.instance.currentUser!.uid;
+                              if (favoritas.contains(appId)) {
+                                FirebaseFirestore.instance.collection('usuarios').doc(userId).update({
+                                  'appsFavoritas': FieldValue.arrayRemove([appId]),
+                                });
+                              } else {
+                                FirebaseFirestore.instance.collection('usuarios').doc(userId).update({
+                                  'appsFavoritas': FieldValue.arrayUnion([appId]),
+                                });
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                      onTap: () => print('Seleccionaste: $nombre'),
+                    ),
+                  );
+                },
               );
             },
           );
@@ -253,6 +642,7 @@ class AllAppsScreen extends StatelessWidget {
     );
   }
 }
+
 class CategoriesScreen extends StatelessWidget {
   const CategoriesScreen({super.key});
 
