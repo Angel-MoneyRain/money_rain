@@ -43,7 +43,7 @@ dependencies:
   timezone: ^0.9.4
   permission_handler: ^11.0.0
   shared_preferences: ^2.3.2
-  flutter_image_compress: ^2.4.0
+  flutter_image_compress: ^2.5.0
   image_picker: ^1.1.2
   firebase_storage: ^12.4.2
   
@@ -100,3 +100,13 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+  # Agrega esta sección de assets cuidando mucho la indentación (con espacios, no pestañas/tabs):
+  assets:
+    - assets/images/avatares/Nivel1/
+    - assets/images/avatares/Nivel4/
+    - assets/images/avatares/Nivel8/
+    - assets/images/banners/Nivel1/
+    - assets/images/banners/Nivel4/
+    - assets/images/banners/Nivel8/
+    - assets/games/dinorain/

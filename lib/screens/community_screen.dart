@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:money_rain/screens/utils/nivel_utils.dart';
 import 'avisos_screen.dart';
 import 'sorteos_screen.dart';
 import 'profile_screen.dart';
@@ -73,31 +74,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
             int expActual = snapshot.data()?['experiencia'] ?? 0;
             int nuevaExp = expActual + expGanada;
 
-            // Cálculo del nivel con la tabla estricta
-            int nuevoNivel = 0;
-            if (nuevaExp >= 4000) {
-              nuevoNivel = 10;
-            } else if (nuevaExp >= 3000) {
-              nuevoNivel = 9;
-            } else if (nuevaExp >= 2300) {
-              nuevoNivel = 8;
-            } else if (nuevaExp >= 1700) {
-              nuevoNivel = 7;
-            } else if (nuevaExp >= 1200) {
-              nuevoNivel = 6;
-            } else if (nuevaExp >= 800) {
-              nuevoNivel = 5;
-            } else if (nuevaExp >= 500) {
-              nuevoNivel = 4;
-            } else if (nuevaExp >= 300) {
-              nuevoNivel = 3;
-            } else if (nuevaExp >= 150) {
-              nuevoNivel = 2;
-            } else if (nuevaExp >= 50) {
-              nuevoNivel = 1;
-            } else {
-              nuevoNivel = 0;
-            }
+            // 🎯 ¡Aquí está el cambio! Usamos la única fuente de verdad
+            Map<String, dynamic> datosNivel = NivelUtils.obtenerProgresoNivel(nuevaExp);
+            int nuevoNivel = datosNivel['nivel'];
 
             transaction.update(userRef, {
               'experiencia': nuevaExp,

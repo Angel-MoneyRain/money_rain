@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:money_rain/screens/entretenimiento_screen.dart';
 import 'package:money_rain/screens/login_screen.dart';
+import 'package:money_rain/screens/utils/nivel_utils.dart';
 import 'community_screen.dart';
 import 'notifications_panel.dart';
 
@@ -17,6 +18,8 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
+  late BannerAd _bannerAd;
+  bool _isBannerLoaded = false;
 
   @override
   void initState() {
@@ -29,6 +32,38 @@ class _HomeScreenState extends State<HomeScreen> {
         verificarNombreUsuario(context, user.uid);
       }
     });
+
+    // Inicializar el Banner de AdMob de prueba
+    _bannerAd = BannerAd(
+      adUnitId: 'ca-app-pub-3940256099942544/6300978111', // ID oficial de prueba para Banner
+      size: AdSize.banner,
+      request: const AdRequest(),
+      listener: BannerAdListener(
+        onAdLoaded: (Ad ad) {
+          setState(() {
+            _isBannerLoaded = true;
+          });
+        },
+        onAdFailedToLoad: (Ad ad, LoadAdError error) {
+          ad.dispose();
+          debugPrint('El banner falló al cargar: $error');
+        },
+      ),
+    );
+    _bannerAd.load();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        verificarNombreUsuario(context, user.uid);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _bannerAd.dispose(); // Liberar memoria del banner
+    super.dispose();
   }
 
   void checkAuth() {
@@ -123,46 +158,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // === FUNCIÓN AUXILIAR COLOCADA CORRECTAMENTE FUERA DEL BUILD ===
-  Map<String, dynamic> _calcularNivelYProgreso(int expActual) {
-    int nivel = 0;
-    int expNecesariaParaSiguiente = 50; // Meta inicial para salir del Nivel 0
-
-    // Si ya estás en nivel 1 o más, usamos una fórmula exponencial progresiva
-    if (expActual >= 50) {
-      expActual -= 50; // Descontamos los primeros 50 del nivel 0
-      nivel = 1;
-      expNecesariaParaSiguiente = 150; // Meta para pasar al nivel 2
-
-      // Ciclo para los niveles siguientes con dificultad ascendente
-      while (expActual >= expNecesariaParaSiguiente && nivel < 10) {
-        expActual -= expNecesariaParaSiguiente;
-        nivel++;
-        // Incrementa la exigencia de EXP de forma acumulativa para los siguientes niveles
-        expNecesariaParaSiguiente = nivel * 150 + 100; 
-      }
-    }
-
-    // Si ya llegó al nivel máximo (Nivel 10), congelamos la barra al 100%
-    if (nivel >= 10) {
-      return {
-        'nivel': 10,
-        'expActual': 0,
-        'expNecesaria': 1,
-        'porcentaje': 1.0,
-      };
-    }
-
-    double porcentaje = expActual / expNecesariaParaSiguiente;
-
-    return {
-      'nivel': nivel,
-      'expActual': expActual,
-      'expNecesaria': expNecesariaParaSiguiente,
-      'porcentaje': porcentaje.clamp(0.0, 1.0),
-    };
-  }
-
   // Lista de pantallas
   final List<Widget> _pages = <Widget>[
     AppsScreen(),
@@ -246,7 +241,7 @@ class _HomeScreenState extends State<HomeScreen> {
             },
           ),
           
-          // Barra de nivel dinámica conectada a Firestore
+          // Barra de nivel dinámica conectada a Firestore (usando NivelUtils)
           StreamBuilder<DocumentSnapshot>(
             stream: currentUserId.isNotEmpty
                 ? FirebaseFirestore.instance.collection('usuarios').doc(currentUserId).snapshots()
@@ -258,9 +253,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 expTotal = userData['experiencia'] ?? 0;
               }
 
-              var datosProgreso = _calcularNivelYProgreso(expTotal);
-              int nivelActual = datosProgreso['nivel'];
-              double porcentajeBarra = datosProgreso['porcentaje'];
+              // Llamada directa a tu archivo de utilidades centralizado
+              var progreso = NivelUtils.obtenerProgresoNivel(expTotal);
+              int nivelActual = progreso['nivel'];
+              double porcentajeBarra = progreso['porcentaje'];
+              int expActualNivel = progreso['expActualNivel'];
+              bool esMaximo = progreso['esMaximo'];
+              int expSiguienteNivel = esMaximo ? 4000 : progreso['expSiguienteNivel'];
 
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
@@ -289,6 +288,12 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                     ),
+                    const SizedBox(height: 2),
+                    // Texto con la cantidad exacta de EXP
+                    Text(
+                      '$expActualNivel / ${esMaximo ? 'MAX' : expSiguienteNivel}',
+                      style: const TextStyle(fontSize: 8, color: Colors.white70),
+                    ),
                   ],
                 ),
               );
@@ -296,6 +301,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
+
       body: Column(
         children: [
           Expanded(
@@ -305,10 +311,22 @@ class _HomeScreenState extends State<HomeScreen> {
             height: 50,
             width: double.infinity,
             color: Colors.black12,
-            child: const Center(child: Text("Espacio para Banner de Anuncio")),
+            child: _isBannerLoaded
+                ? SizedBox(
+                    height: _bannerAd.size.height.toDouble(),
+                    width: _bannerAd.size.width.toDouble(),
+                    child: AdWidget(ad: _bannerAd),
+                  )
+                : const Center(
+                    child: Text(
+                      "Cargando anuncio...",
+                      style: TextStyle(fontSize: 12, color: Colors.grey),
+                    ),
+                  ),
           ),
         ],
       ),
+      
       bottomNavigationBar: BottomNavigationBar(
         type: BottomNavigationBarType.fixed,
         backgroundColor: Colors.purple[800],
@@ -435,31 +453,9 @@ class _AppsScreenState extends State<AppsScreen> {
               int expActual = snapshot.data()?['experiencia'] ?? 0;
               int nuevaExp = expActual + expGanada;
 
-              // Calculamos el nivel según la nueva tabla de progresión
-              int nuevoNivel = 0;
-              if (nuevaExp >= 4000) {
-                nuevoNivel = 10;
-              } else if (nuevaExp >= 3000) {
-                nuevoNivel = 9;
-              } else if (nuevaExp >= 2300) {
-                nuevoNivel = 8;
-              } else if (nuevaExp >= 1700) {
-                nuevoNivel = 7;
-              } else if (nuevaExp >= 1200) {
-                nuevoNivel = 6;
-              } else if (nuevaExp >= 800) {
-                nuevoNivel = 5;
-              } else if (nuevaExp >= 500) {
-                nuevoNivel = 4;
-              } else if (nuevaExp >= 300) {
-                nuevoNivel = 3;
-              } else if (nuevaExp >= 150) {
-                nuevoNivel = 2;
-              } else if (nuevaExp >= 50) {
-                nuevoNivel = 1;
-              } else {
-                nuevoNivel = 0;
-              }
+              // === AQUÍ USAMOS TU UTILIDAD CENTRALIZADA ===
+              var progreso = NivelUtils.obtenerProgresoNivel(nuevaExp);
+              int nuevoNivel = progreso['nivel'];
 
               transaction.update(userRef, {
                 'experiencia': nuevaExp,
@@ -521,7 +517,30 @@ class _AppsScreenState extends State<AppsScreen> {
                   ),
                   trailing: const Icon(Icons.arrow_forward_ios, size: 16, color: Colors.grey),
                   onTap: () {
-                    // Navegaciones...
+                    String opcionSeleccionada = opciones[index]['title'];
+
+                    // Dependiendo de la opción, navegamos a su respectiva pantalla
+                    if (opcionSeleccionada == 'Todas las aplicaciones') {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (context) => const AllAppsScreen()),
+                      );
+                    } else if (opcionSeleccionada == 'Categorías') {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (context) => const CategoriesScreen()), 
+                      );
+                    } else if (opcionSeleccionada == 'Métodos de retiro') {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (context) => const WithdrawalScreen()), 
+                      );
+                    } else if (opcionSeleccionada == 'Filtros') {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (context) => const FiltersScreen()), 
+                      );
+                    }
                   },
                 ),
               );
@@ -545,7 +564,7 @@ class _AppsScreenState extends State<AppsScreen> {
               ),
             ),
             style: ElevatedButton.styleFrom(
-              backgroundColor:  Colors.amber[100],
+              backgroundColor:  const Color.fromRGBO(249, 225, 153, 1),
               minimumSize: const Size(double.infinity, 48),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),

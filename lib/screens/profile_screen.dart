@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:money_rain/screens/admin_reportes_screen.dart';
+import 'package:money_rain/screens/utils/nivel_utils.dart';
 import 'package:money_rain/services/ads_service.dart';
 import 'package:money_rain/services/services/notification_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'dart:io';
 import 'dart:convert';
+import 'utils/personalizacion_config.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -49,41 +51,148 @@ class ProfileScreen extends StatelessWidget {
 
           var userDoc = snapshot.data!.data() as Map<String, dynamic>? ?? {};
           String nombreUsuario = userDoc['nombreUsuario'] ?? 'Usuario';
+          int expTotal = userDoc['experiencia'] ?? 0;
+
+          // Obtenemos las rutas guardadas en Firestore o usamos unas por defecto
+          String bannerActual = userDoc['bannerUrl'] ?? 'assets/images/banners/Nivel1/banner1_1.png';
+          String avatarActual = userDoc['avatarUrl'] ?? 'assets/images/avatares/Nivel1/avatar1_1.png';
+
+          // Obtenemos los datos de progreso usando nuestra utilidad centralizada
+          var progreso = NivelUtils.obtenerProgresoNivel(expTotal);
+          int nivelActual = progreso['nivel'];
+          double porcentajeBarra = progreso['porcentaje'];
+          int expActualNivel = progreso['expActualNivel'];
+          bool esMaximo = progreso['esMaximo'];
+          int expSiguienteNivel = esMaximo ? 4000 : progreso['expSiguienteNivel'];
 
           return SingleChildScrollView(
             padding: const EdgeInsets.all(16.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Tarjeta de Bienvenida
+                // === TARJETA DE BIENVENIDA CON AVATAR CENTRADO DENTRO DEL BANNER ===
                 Card(
-                  elevation: 2,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 30,
-                          backgroundColor: Colors.purple.withOpacity(0.2),
-                          child: const Icon(Icons.person, size: 35, color: Colors.purple),
-                        ),
-                        const SizedBox(width: 16),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                  elevation: 3,
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  child: Column(
+                    children: [
+                      // Stack principal para el Banner y el Avatar exactamente al centro
+                      GestureDetector(
+                        onTap: () => _mostrarSelectorPersonalizado(context, 'banner', nivelActual, userId),
+                        child: Stack(
+                          alignment: Alignment.center,
                           children: [
-                            Text(
-                              "¡Hola, $nombreUsuario!",
-                              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                            // 1. Imagen del Banner
+                            Image.asset(
+                              bannerActual,
+                              height: 120, // Altura ideal para que luzca el banner y quepa el avatar
+                              width: double.infinity,
+                              fit: BoxFit.cover,
                             ),
-                            const Text(
-                              "Este es tu rincón personalizado",
-                              style: TextStyle(color: Colors.grey),
+                            // Capa oscura sutil para que resalte el botón de editar banner y el avatar
+                            Container(
+                              height: 120,
+                              color: Colors.black.withOpacity(0.2),
+                              alignment: Alignment.topRight,
+                              padding: const EdgeInsets.all(8),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: Colors.black54,
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.edit, color: Colors.white, size: 12),
+                                    SizedBox(width: 4),
+                                    Text("Cambiar banner", style: TextStyle(color: Colors.white, fontSize: 10)),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            
+                            // 2. Avatar centrado exactamente a la mitad de altura y anchura del banner
+                            GestureDetector(
+                              onTap: () => _mostrarSelectorPersonalizado(context, 'avatar', nivelActual, userId),
+                              child: Stack(
+                                alignment: Alignment.bottomRight,
+                                children: [
+                                  CircleAvatar(
+                                    radius: 36,
+                                    backgroundColor: Colors.white, // Borde blanco brillante para separarlo del fondo del banner
+                                    child: CircleAvatar(
+                                      radius: 34,
+                                      backgroundColor: Colors.purple.withOpacity(0.2),
+                                      backgroundImage: AssetImage(avatarActual),
+                                    ),
+                                  ),
+                                  const CircleAvatar(
+                                    radius: 12,
+                                    backgroundColor: Colors.purple,
+                                    child: Icon(Icons.edit, size: 12, color: Colors.white),
+                                  ),
+                                ],
+                              ),
                             ),
                           ],
                         ),
-                      ],
-                    ),
+                      ),
+                      
+                      // Cuerpo de la tarjeta con el Saludo y la info de nivel (Directo abajo, sin espacios extra)
+                      Padding(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Column(
+                          children: [
+                            Text(
+                              "¡Hola, $nombreUsuario!",
+                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                            ),
+                            const Text(
+                              "Este es tu rincón personalizado",
+                              style: TextStyle(color: Colors.grey, fontSize: 12),
+                            ),
+                            const Divider(height: 20),
+                            
+                            // Sección de Nivel y Barra de Progreso
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  "Nivel $nivelActual",
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.purple),
+                                ),
+                                Text(
+                                  "$expActualNivel / ${esMaximo ? 'MAX' : expSiguienteNivel} EXP",
+                                  style: const TextStyle(color: Colors.grey, fontSize: 11, fontWeight: FontWeight.w500),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: LinearProgressIndicator(
+                                value: porcentajeBarra,
+                                minHeight: 8,
+                                backgroundColor: Colors.grey[200],
+                                valueColor: const AlwaysStoppedAnimation<Color>(Colors.amber),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                esMaximo 
+                                  ? "¡Nivel máximo alcanzado! 🚀" 
+                                  : "Faltan ${expSiguienteNivel - expActualNivel} EXP para el siguiente nivel",
+                                style: const TextStyle(fontSize: 10, color: Colors.black54),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 24),
@@ -165,6 +274,114 @@ class ProfileScreen extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+
+  // === MÉTODO PARA MOSTRAR EL SELECTOR DE BANNERS Y AVATARES ===
+  void _mostrarSelectorPersonalizado(BuildContext context, String tipo, int nivelUsuario, String userId) {
+    final esBanner = tipo == 'banner';
+    final items = esBanner ? PersonalizacionConfig.listaBanners : PersonalizacionConfig.listaAvatares;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
+      ),
+      builder: (context) {
+        return Container(
+          padding: const EdgeInsets.all(20),
+          height: MediaQuery.of(context).size.height * 0.5,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                esBanner ? "Elige tu Banner de Perfil" : "Elige tu Avatar",
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                "Sube de nivel en MoneyRain para desbloquear más estilos exclusivos.",
+                style: TextStyle(color: Colors.grey, fontSize: 12),
+              ),
+              const SizedBox(height: 16),
+              Expanded(
+                child: GridView.builder(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: esBanner ? 1 : 3,
+                    childAspectRatio: esBanner ? 2.5 : 1.0,
+                    crossAxisSpacing: 10,
+                    mainAxisSpacing: 10,
+                  ),
+                  itemCount: items.length,
+                  itemBuilder: (context, index) {
+                    var item = items[index];
+                    int nivelRequerido = item['nivelMinimo'];
+                    bool desbloqueado = nivelUsuario >= nivelRequerido;
+
+                    return GestureDetector(
+                      onTap: () async {
+                        if (!desbloqueado) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('🔒 Necesitas Nivel $nivelRequerido para desbloquear este diseño.')),
+                          );
+                          return;
+                        }
+
+                        String campoFirestore = esBanner ? 'bannerUrl' : 'avatarUrl';
+                        await FirebaseFirestore.instance.collection('usuarios').doc(userId).update({
+                          campoFirestore: item['path'],
+                        });
+
+                        if (!context.mounted) return;
+                        Navigator.pop(context);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('¡Diseño actualizado con éxito! 🎉')),
+                        );
+                      },
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Opacity(
+                              opacity: desbloqueado ? 1.0 : 0.3,
+                              child: Image.asset(
+                                item['path'],
+                                fit: BoxFit.cover,
+                                width: double.infinity,
+                                height: double.infinity,
+                              ),
+                            ),
+                          ),
+                          if (!desbloqueado)
+                            Container(
+                              decoration: BoxDecoration(
+                                color: Colors.black54,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const Icon(Icons.lock, color: Colors.white, size: 28),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    "Nivel $nivelRequerido",
+                                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -749,21 +966,8 @@ class _MisRetirosScreenState extends State<MisRetirosScreen> {
       return; // No abre el modal
     }
 
-    // 3. REGLA LÍMITE DIARIO SEGÚN LA ESCALA DE NIVELES
-    int limitePermitido = 0;
-    if (nivelActual <= 2) {
-      limitePermitido = 1;
-    } else if (nivelActual <= 4) {
-      limitePermitido = 2;
-    } else if (nivelActual <= 6) {
-      limitePermitido = 3;
-    } else if (nivelActual <= 8) {
-      limitePermitido = 4;
-    } else if (nivelActual == 9) {
-      limitePermitido = 5;
-    } else {
-      limitePermitido = 999999; // Nivel 10: Ilimitado
-    }
+    // 3. REGLA LÍMITE DIARIO (🎯 ¡Optimizado con NivelUtils!)
+    int limitePermitido = NivelUtils.obtenerLimiteDiario(nivelActual);
 
     DateTime ahora = DateTime.now();
     DateTime inicioDelDia = DateTime(ahora.year, ahora.month, ahora.day);
@@ -771,7 +975,7 @@ class _MisRetirosScreenState extends State<MisRetirosScreen> {
     var retirosHoyQuery = await FirebaseFirestore.instance
         .collection('retiros')
         .where('userId', isEqualTo: user.uid)
-        .where('fecha', isGreaterThanOrEqualTo: Timestamp.fromDate(inicioDelDia)) // <-- Aquí dice 'fecha'
+        .where('fecha', isGreaterThanOrEqualTo: Timestamp.fromDate(inicioDelDia))
         .get();
 
     int fotosSubidasHoy = retirosHoyQuery.docs.length;
@@ -827,7 +1031,7 @@ class _FormularioSubirRetiroModalState extends State<FormularioSubirRetiroModal>
   bool _isPickingImage = false; // Agrega esta variable arriba junto a tus estados
 
   Future<void> _seleccionarImagen() async {
-    if (_isPickingImage) return; // Si ya está abierto, no hace nada
+    if (_isPickingImage) return;
 
     setState(() {
       _isPickingImage = true;
@@ -838,15 +1042,29 @@ class _FormularioSubirRetiroModalState extends State<FormularioSubirRetiroModal>
       final XFile? image = await picker.pickImage(source: ImageSource.gallery);
 
       if (image != null) {
-        setState(() {
-          _imagenSeleccionada = File(image.path);
-        });
+        // 🎯 Comprimimos el archivo pesado de inmediato para que Flutter no sufra al mostrarlo
+        final filePath = image.path;
+        final targetPath = "${filePath}_compressed.jpg";
+
+        var result = await FlutterImageCompress.compressAndGetFile(
+          filePath,
+          targetPath,
+          minWidth: 800,
+          minHeight: 800,
+          quality: 70,
+        );
+
+        if (result != null) {
+          setState(() {
+            _imagenSeleccionada = File(result.path);
+          });
+        }
       }
     } catch (e) {
-      debugPrint("Error al abrir la galería: $e");
+      debugPrint("Error al abrir o comprimir la galería: $e");
     } finally {
       setState(() {
-        _isPickingImage = false; // Liberamos el bloqueo al terminar
+        _isPickingImage = false;
       });
     }
   }
@@ -902,9 +1120,19 @@ class _FormularioSubirRetiroModalState extends State<FormularioSubirRetiroModal>
         _subiendo = true;
       });
 
-      // 3. CONVERTIR LA IMAGEN A BASE64 PARA FIRESTORE
-      List<int> imageBytes = await _imagenSeleccionada!.readAsBytes();
-      String base64Image = base64Encode(imageBytes);
+      // 3. COMPRIMIR Y CONVERTIR LA IMAGEN A BASE64
+      List<int>? compressedBytes = await FlutterImageCompress.compressWithFile(
+        _imagenSeleccionada!.absolute.path,
+        minWidth: 800,  // Ancho máximo razonable para una captura
+        minHeight: 800, // Alto máximo
+        quality: 75,    // Calidad del 75% (reduce el peso drásticamente sin perder legibilidad)
+      );
+
+      if (compressedBytes == null) {
+        throw "No se pudo procesar la imagen seleccionada.";
+      }
+
+      String base64Image = base64Encode(compressedBytes);
 
       // 4. GUARDAR EL COMPROBANTE EN LA COLECCIÓN 'retiros'
       await FirebaseFirestore.instance.collection('retiros').add({
@@ -916,33 +1144,12 @@ class _FormularioSubirRetiroModalState extends State<FormularioSubirRetiroModal>
         'userId': user.uid,
       });
 
-      // 5. OTORGAR EXPERIENCIA (+50 EXP) Y CALCULAR EL NIVEL REAL SEGÚN LA TABLA
+      // 5. OTORGAR EXPERIENCIA (+50 EXP) USANDO NIVELUTILS
       int nuevaExp = expTotal + 50;
       
-      int nuevoNivelCalculado = 0;
-      if (nuevaExp >= 4000) {
-        nuevoNivelCalculado = 10;
-      } else if (nuevaExp >= 3000) {
-        nuevoNivelCalculado = 9;
-      } else if (nuevaExp >= 2300) {
-        nuevoNivelCalculado = 8;
-      } else if (nuevaExp >= 1700) {
-        nuevoNivelCalculado = 7;
-      } else if (nuevaExp >= 1200) {
-        nuevoNivelCalculado = 6;
-      } else if (nuevaExp >= 800) {
-        nuevoNivelCalculado = 5;
-      } else if (nuevaExp >= 500) {
-        nuevoNivelCalculado = 4;
-      } else if (nuevaExp >= 300) {
-        nuevoNivelCalculado = 3;
-      } else if (nuevaExp >= 150) {
-        nuevoNivelCalculado = 2;
-      } else if (nuevaExp >= 50) {
-        nuevoNivelCalculado = 1;
-      } else {
-        nuevoNivelCalculado = 0;
-      }
+      // 🎯 ¡Adiós a los 15 if-else! Usamos tu clase centralizada
+      Map<String, dynamic> datosNivel = NivelUtils.obtenerProgresoNivel(nuevaExp);
+      int nuevoNivelCalculado = datosNivel['nivel'];
 
       await FirebaseFirestore.instance.collection('usuarios').doc(user.uid).update({
         'experiencia': FieldValue.increment(50),
@@ -1010,7 +1217,27 @@ class _FormularioSubirRetiroModalState extends State<FormularioSubirRetiroModal>
                 child: _imagenSeleccionada != null
                     ? ClipRRect(
                         borderRadius: BorderRadius.circular(12),
-                        child: Image.file(_imagenSeleccionada!, fit: BoxFit.cover),
+                        child: Image.file(
+                          _imagenSeleccionada!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) {
+                            return Container(
+                              color: Colors.red[50],
+                              child: const Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.broken_image, size: 40, color: Colors.red),
+                                  SizedBox(height: 8),
+                                  Text(
+                                    "Formato incompatible o imagen dañada.\nPrueba seleccionando otra.",
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(color: Colors.red, fontSize: 12),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
                       )
                     : const Column(
                         mainAxisAlignment: MainAxisAlignment.center,
