@@ -24,7 +24,9 @@ class _JuegoCulebritaScreenState extends State<JuegoCulebritaScreen> {
   ];
   
   String direction = 'UP';
+  String nextDirection = 'UP'; // Buffer para procesar el giro inmediato sin lag
   bool isPlaying = false;
+  bool isPaused = false;
   bool isGameOver = false;
 
   Point<int> food = const Point(5, 5);
@@ -91,7 +93,7 @@ class _JuegoCulebritaScreenState extends State<JuegoCulebritaScreen> {
   }
 
   void _cargarBannerInferior() {
-    _bannerAd?.dispose(); // Limpiar anterior si existe
+    _bannerAd?.dispose();
     _bannerAd = BannerAd(
       adUnitId: 'ca-app-pub-3940256099942544/6300978111',
       size: AdSize.banner,
@@ -126,9 +128,11 @@ class _JuegoCulebritaScreenState extends State<JuegoCulebritaScreen> {
         const Point(10, 14),
       ];
       direction = 'UP';
+      nextDirection = 'UP';
       score = 0;
       isGameOver = false;
       isPlaying = true;
+      isPaused = false;
       _anuncioVistoEstaPartida = false;
       _generarComida();
     });
@@ -137,6 +141,20 @@ class _JuegoCulebritaScreenState extends State<JuegoCulebritaScreen> {
     gameTimer = Timer.periodic(gameSpeed, (timer) {
       _moverSerpiente();
     });
+  }
+
+  void _alternarPausa() {
+    setState(() {
+      isPaused = !isPaused;
+    });
+
+    if (isPaused) {
+      gameTimer?.cancel();
+    } else {
+      gameTimer = Timer.periodic(gameSpeed, (timer) {
+        _moverSerpiente();
+      });
+    }
   }
 
   void _generarComida() {
@@ -152,10 +170,37 @@ class _JuegoCulebritaScreenState extends State<JuegoCulebritaScreen> {
     food = Point(x, y);
   }
 
+  void _procesarMovimiento(double dx, double dy) {
+    if (isPaused || !isPlaying) return;
+
+    // Reducimos el umbral a un valor muy sutil pero seguro contra temblores de dedo (5 píxeles)
+    const double umbralSensibilidad = 5.0;
+    if (dx.abs() < umbralSensibilidad && dy.abs() < umbralSensibilidad) return;
+
+    if (dx.abs() > dy.abs()) {
+      // Movimiento horizontal
+      if (dx > 0 && direction != 'LEFT') {
+        nextDirection = 'RIGHT';
+      } else if (dx < 0 && direction != 'RIGHT') {
+        nextDirection = 'LEFT';
+      }
+    } else {
+      // Movimiento vertical
+      if (dy > 0 && direction != 'UP') {
+        nextDirection = 'DOWN';
+      } else if (dy < 0 && direction != 'DOWN') {
+        nextDirection = 'UP';
+      }
+    }
+  }
+
   void _moverSerpiente() {
-    if (!isPlaying || isGameOver) return;
+    if (!isPlaying || isPaused || isGameOver) return;
 
     setState(() {
+      // Aplicamos la dirección validada en este ciclo
+      direction = nextDirection;
+
       Point<int> nuevaCabeza;
       final cabezaActual = snake.first;
 
@@ -202,6 +247,7 @@ class _JuegoCulebritaScreenState extends State<JuegoCulebritaScreen> {
     setState(() {
       isGameOver = true;
       isPlaying = false;
+      isPaused = false;
     });
 
     final currentUser = FirebaseAuth.instance.currentUser;
@@ -251,6 +297,7 @@ class _JuegoCulebritaScreenState extends State<JuegoCulebritaScreen> {
             'experiencia': nuevaExp,
             'level': nuevoNivel,
             'nivel': nuevoNivel,
+            'anunciosVistosTotal': FieldValue.increment(1),
           });
         });
 
@@ -289,9 +336,9 @@ class _JuegoCulebritaScreenState extends State<JuegoCulebritaScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            // HUD Superior (Récord y Puntos)
+            // HUD Superior (Récord, Botón Pausa y Puntos)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -301,33 +348,59 @@ class _JuegoCulebritaScreenState extends State<JuegoCulebritaScreen> {
                       const SizedBox(width: 5),
                       Text(
                         'Récord: $recordCulebrita',
-                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.amberAccent),
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.amberAccent),
                       ),
                     ],
                   ),
+                  if (isPlaying)
+                    IconButton(
+                      onPressed: _alternarPausa,
+                      icon: Icon(
+                        isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                        color: isPaused ? Colors.greenAccent : const Color.fromARGB(255, 255, 68, 68),
+                        size: 28,
+                      ),
+                      tooltip: isPaused ? 'Reanudar' : 'Pausar',
+                      style: IconButton.styleFrom(
+                        backgroundColor: const Color(0xFF1F1F1F),
+                        padding: const EdgeInsets.all(6),
+                      ),
+                    ),
                   Text(
                     'Puntos: $score',
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.purpleAccent),
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.purpleAccent),
                   ),
                 ],
               ),
             ),
-            // Área de juego con gestos en toda la pantalla/tablero
+            
+            // Instrucción de juego visible
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1F1F1F),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.purpleAccent.withOpacity(0.3)),
+              ),
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.swipe, color: Colors.greenAccent, size: 16),
+                  SizedBox(width: 8),
+                  Text(
+                    'Desliza en cualquier dirección para mover la culebrita',
+                    style: TextStyle(color: Color.fromARGB(255, 255, 225, 0), fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+
+            // Área de juego con gestos fluidos usando buffer de dirección
             Expanded(
               child: GestureDetector(
-                onVerticalDragUpdate: (details) {
-                  if (details.delta.dy > 0 && direction != 'UP') {
-                    direction = 'DOWN';
-                  } else if (details.delta.dy < 0 && direction != 'DOWN') {
-                    direction = 'UP';
-                  }
-                },
-                onHorizontalDragUpdate: (details) {
-                  if (details.delta.dx > 0 && direction != 'LEFT') {
-                    direction = 'RIGHT';
-                  } else if (details.delta.dx < 0 && direction != 'RIGHT') {
-                    direction = 'LEFT';
-                  }
+                onPanUpdate: (details) {
+                  _procesarMovimiento(details.delta.dx, details.delta.dy);
                 },
                 child: Container(
                   margin: const EdgeInsets.symmetric(horizontal: 10),
@@ -399,6 +472,26 @@ class _JuegoCulebritaScreenState extends State<JuegoCulebritaScreen> {
                           }
                         },
                       ),
+                      if (isPaused)
+                        Center(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF2C2C2C).withOpacity(0.9),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: Colors.amberAccent, width: 1.5),
+                            ),
+                            child: const Text(
+                              '⏸ JUEGO PAUSADO',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.amberAccent,
+                                letterSpacing: 1.2,
+                              ),
+                            ),
+                          ),
+                        ),
                       if (!isPlaying)
                         Center(
                           child: Container(
@@ -467,7 +560,7 @@ class _JuegoCulebritaScreenState extends State<JuegoCulebritaScreen> {
                 ),
               ),
             ),
-            // Zona inferior estilo Joystick / Panel táctil fluido (sin botones estorbosos de flechas)
+            // Zona inferior estilo Joystick táctil fluido
             if (isPlaying)
               Container(
                 height: 70,
@@ -479,29 +572,18 @@ class _JuegoCulebritaScreenState extends State<JuegoCulebritaScreen> {
                 ),
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onVerticalDragUpdate: (details) {
-                    if (details.delta.dy > 0 && direction != 'UP') {
-                      direction = 'DOWN';
-                    } else if (details.delta.dy < 0 && direction != 'DOWN') {
-                      direction = 'UP';
-                    }
-                  },
-                  onHorizontalDragUpdate: (details) {
-                    if (details.delta.dx > 0 && direction != 'LEFT') {
-                      direction = 'RIGHT';
-                    } else if (details.delta.dx < 0 && direction != 'RIGHT') {
-                      direction = 'LEFT';
-                    }
+                  onPanUpdate: (details) {
+                    _procesarMovimiento(details.delta.dx, details.delta.dy);
                   },
                   child: const Center(
                     child: Text(
                       '🎮 Desliza aquí o en el tablero para moverte',
-                      style: TextStyle(color: Colors.white54, fontSize: 13, fontStyle: FontStyle.italic),
+                      style: TextStyle(color: Color.fromARGB(255, 0, 255, 94), fontSize: 13, fontStyle: FontStyle.italic),
                     ),
                   ),
                 ),
               ),
-            // Banner inferior publicitario protegido contra duplicados
+            // Banner inferior publicitario
             if (_isBannerLoaded && _bannerAd != null)
               SizedBox(
                 height: _bannerAd!.size.height.toDouble(),

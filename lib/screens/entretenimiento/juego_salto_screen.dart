@@ -5,31 +5,29 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:money_rain/screens/utils/nivel_utils.dart';
 
-class JuegoPacmanScreen extends StatefulWidget {
-  const JuegoPacmanScreen({super.key});
+class JuegoSaltoScreen extends StatefulWidget {
+  const JuegoSaltoScreen({super.key});
 
   @override
-  State<JuegoPacmanScreen> createState() => _JuegoPacmanScreenState();
+  State<JuegoSaltoScreen> createState() => _JuegoSaltoScreenState();
 }
 
-class _JuegoPacmanScreenState extends State<JuegoPacmanScreen> with SingleTickerProviderStateMixin {
+class _JuegoSaltoScreenState extends State<JuegoSaltoScreen> with SingleTickerProviderStateMixin {
   late AnimationController _gameController;
+  
+  double playerY = 0.0;
+  double playerVelocityY = 0.0;
+  final double gravity = 0.55;    
+  final double jumpForce = -12.5;  
+  bool isJumping = false;
 
-  double playerX = 160.0;
-  double playerY = 150.0;
-  final double playerSize = 35.0;
-  double speed = 4.0;
-  String direccion = 'detenido'; 
-
-  List<Point<double>> monedas = [];
-  final double monedaSize = 16.0;
-
-  double fantasmaX = 50.0;
-  double fantasmaY = 50.0;
-  double fantasmaSpeed = 2.0;
+  double obstacleX = 400.0;
+  final double obstacleWidth = 30.0;
+  double obstacleHeight = 40.0;
+  double obstacleSpeed = 5.0;
 
   int score = 0;
-  int recordPersonal = 0; // Variable para almacenar el récord más alto
+  int recordSalto = 0; // Guardará el récord del usuario
   bool isGameOver = false;
   bool isPlaying = false;
 
@@ -48,20 +46,20 @@ class _JuegoPacmanScreenState extends State<JuegoPacmanScreen> with SingleTicker
       duration: const Duration(milliseconds: 16),
     )..addListener(_updateGame);
 
-    _cargarRecordUsuario();
+    _cargarRecord(); // Cargar récord al iniciar la pantalla
     _cargarAnuncioJuego();
     _cargarBannerInferior();
   }
 
-  // Cargar el récord más alto guardado en Firestore
-  Future<void> _cargarRecordUsuario() async {
+  Future<void> _cargarRecord() async {
     final currentUser = FirebaseAuth.instance.currentUser;
     if (currentUser != null) {
       try {
-        final doc = await FirebaseFirestore.instance.collection('usuarios').doc(currentUser.uid).get();
+        final userRef = FirebaseFirestore.instance.collection('usuarios').doc(currentUser.uid);
+        final doc = await userRef.get();
         if (doc.exists && mounted) {
           setState(() {
-            recordPersonal = doc.data()?['recordLaberinto'] ?? 0;
+            recordSalto = doc.data()?['recordSalto'] ?? 0;
           });
         }
       } catch (e) {
@@ -109,7 +107,7 @@ class _JuegoPacmanScreenState extends State<JuegoPacmanScreen> with SingleTicker
         },
         onAdFailedToLoad: (Ad ad, LoadAdError error) {
           ad.dispose();
-          debugPrint('Error al cargar banner de laberinto: $error');
+          debugPrint('Error al cargar banner: $error');
         },
       ),
     );
@@ -119,38 +117,24 @@ class _JuegoPacmanScreenState extends State<JuegoPacmanScreen> with SingleTicker
   void _iniciarJuego() {
     setState(() {
       score = 0;
-      playerX = 160.0;
-      playerY = 180.0;
-      fantasmaX = 40.0;
-      fantasmaY = 40.0;
-      direccion = 'derecha';
+      obstacleX = 400.0;
+      obstacleSpeed = 5.0; 
+      playerY = 0.0;
+      playerVelocityY = 0.0;
+      isJumping = false;
       isGameOver = false;
       isPlaying = true;
       _anuncioVistoEstaPartida = false;
-
-      monedas.clear();
-      final random = Random();
-      for (int i = 0; i < 7; i++) {
-        monedas.add(Point(40.0 + random.nextDouble() * 280.0, 40.0 + random.nextDouble() * 220.0));
-      }
     });
     _gameController.repeat();
   }
 
-  void _manejarPanUpdate(DragUpdateDetails details) {
-    if (!isPlaying) return;
-    if (details.delta.dx.abs() > details.delta.dy.abs()) {
-      if (details.delta.dx > 0) {
-        setState(() => direccion = 'derecha');
-      } else {
-        setState(() => direccion = 'izquierda');
-      }
-    } else {
-      if (details.delta.dy > 0) {
-        setState(() => direccion = 'abajo');
-      } else {
-        setState(() => direccion = 'arriba');
-      }
+  void _saltar() {
+    if (!isJumping && isPlaying) {
+      setState(() {
+        playerVelocityY = jumpForce;
+        isJumping = true;
+      });
     }
   }
 
@@ -158,40 +142,25 @@ class _JuegoPacmanScreenState extends State<JuegoPacmanScreen> with SingleTicker
     if (!isPlaying || isGameOver) return;
 
     setState(() {
-      if (direccion == 'arriba') playerY -= speed;
-      if (direccion == 'abajo') playerY += speed;
-      if (direccion == 'izquierda') playerX -= speed;
-      if (direccion == 'derecha') playerX += speed;
+      playerVelocityY += gravity;
+      playerY += playerVelocityY;
 
-      if (playerX < 10) playerX = 10;
-      if (playerX > 335) playerX = 335;
-      if (playerY < 10) playerY = 10;
-      if (playerY > 265) playerY = 265;
-
-      if (fantasmaX < playerX) fantasmaX += fantasmaSpeed;
-      if (fantasmaX > playerX) fantasmaX -= fantasmaSpeed;
-      if (fantasmaY < playerY) fantasmaY += fantasmaSpeed;
-      if (fantasmaY > playerY) fantasmaY -= fantasmaSpeed;
-
-      double distanciaFantasma = sqrt(pow(playerX - fantasmaX, 2) + pow(playerY - fantasmaY, 2));
-      if (distanciaFantasma < 22) {
-        _gameOver();
+      if (playerY > 0) {
+        playerY = 0;
+        playerVelocityY = 0;
+        isJumping = false;
       }
 
-      monedas.removeWhere((moneda) {
-        double distanciaMoneda = sqrt(pow(playerX - moneda.x, 2) + pow(playerY - moneda.y, 2));
-        if (distanciaMoneda < 25) {
-          score += 15;
-          return true;
-        }
-        return false;
-      });
+      obstacleX -= obstacleSpeed;
 
-      if (monedas.isEmpty) {
-        final random = Random();
-        for (int i = 0; i < 6; i++) {
-          monedas.add(Point(40.0 + random.nextDouble() * 280.0, 40.0 + random.nextDouble() * 220.0));
-        }
+      if (obstacleX < -obstacleWidth) {
+        obstacleX = 400.0 + Random().nextDouble() * 250.0;
+        score += 10;
+        obstacleSpeed += 0.05; 
+      }
+
+      if (obstacleX < 80 && obstacleX > 40 && playerY >= -obstacleHeight) {
+        _gameOver();
       }
     });
   }
@@ -205,21 +174,17 @@ class _JuegoPacmanScreenState extends State<JuegoPacmanScreen> with SingleTicker
     if (currentUser != null) {
       try {
         final userRef = FirebaseFirestore.instance.collection('usuarios').doc(currentUser.uid);
-        final doc = await userRef.get();
-
-        if (doc.exists) {
-          int recordActual = doc.data()?['recordLaberinto'] ?? 0;
-          if (score > recordActual) {
-            await userRef.update({
-              'recordLaberinto': score,
-            });
-            setState(() {
-              recordPersonal = score;
-            });
-          }
+        
+        if (score > recordSalto) {
+          setState(() {
+            recordSalto = score; // Actualizar el récord localmente
+          });
+          await userRef.update({
+            'recordSalto': score,
+          });
         }
       } catch (e) {
-        debugPrint("Error al actualizar récord de laberinto: $e");
+        debugPrint("Error al actualizar récord: $e");
       }
     }
   }
@@ -227,7 +192,6 @@ class _JuegoPacmanScreenState extends State<JuegoPacmanScreen> with SingleTicker
   Future<void> _reclamarExperienciaPorAnuncio() async {
     if (_anuncioVistoEstaPartida) return;
 
-    // Fórmula ajustada a 1 EXP por cada 100 puntos
     int expGanada = score ~/ 100; 
     if (expGanada <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -254,6 +218,7 @@ class _JuegoPacmanScreenState extends State<JuegoPacmanScreen> with SingleTicker
             'experiencia': nuevaExp,
             'level': nuevoNivel,
             'nivel': nuevoNivel,
+            'anunciosVistosTotal': FieldValue.increment(1),
           });
         });
 
@@ -283,94 +248,116 @@ class _JuegoPacmanScreenState extends State<JuegoPacmanScreen> with SingleTicker
     int expCalculada = score ~/ 100;
 
     return Scaffold(
+      backgroundColor: const Color(0xFF121212),
       appBar: AppBar(
-        title: const Text('Laberinto Retro'),
-        backgroundColor: Colors.indigo[800],
+        title: const Text('Dino Salto', style: TextStyle(color: Colors.white)),
+        backgroundColor: const Color(0xFF1F1F1F),
+        iconTheme: const IconThemeData(color: Colors.white),
       ),
       body: SafeArea(
         child: Column(
           children: [
             Expanded(
               child: GestureDetector(
-                onPanUpdate: _manejarPanUpdate,
+                onTap: _saltar,
                 child: Container(
-                  color: Colors.black,
+                  color: const Color(0xFF181818),
                   child: Stack(
                     children: [
-                      // Puntuación actual y Récord personal superior
+                      // Visualización del Récord Personal (Arriba a la izquierda)
                       Positioned(
-                        top: 15,
+                        top: 20,
                         left: 20,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        child: Row(
                           children: [
+                            const Icon(Icons.emoji_events, color: Colors.amber, size: 20),
+                            const SizedBox(width: 5),
                             Text(
-                              'Puntos: $score',
-                              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.yellow),
+                              'Récord: $recordSalto',
+                              style: const TextStyle(
+                                fontSize: 18, 
+                                fontWeight: FontWeight.bold, 
+                                color: Colors.amberAccent,
+                              ),
                             ),
+                          ],
+                        ),
+                      ),
+                      // Puntuación actual (Arriba a la derecha)
+                      Positioned(
+                        top: 20,
+                        right: 20,
+                        child: Text(
+                          'Puntos: $score',
+                          style: const TextStyle(
+                            fontSize: 24, 
+                            fontWeight: FontWeight.bold, 
+                            color: Colors.purpleAccent,
+                          ),
+                        ),
+                      ),
+                      Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 80),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1F1F1F),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.indigoAccent.withOpacity(0.3)),
+                        ),
+                        child: const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.touch_app, color: Colors.greenAccent, size: 16),
+                            SizedBox(width: 8),
                             Text(
-                              'Récord: $recordPersonal',
-                              style: const TextStyle(fontSize: 14, color: Colors.amberAccent),
+                              'Presiona para saltar',
+                              style: TextStyle(color: Color.fromARGB(255, 255, 225, 0), fontSize: 12),
                             ),
                           ],
                         ),
                       ),
                       Center(
-                        child: Container(
-                          width: 380,
-                          height: 310,
-                          decoration: BoxDecoration(
-                            border: Border.all(color: Colors.indigoAccent, width: 2),
-                            borderRadius: BorderRadius.circular(12),
-                            color: Colors.indigo[900],
-                          ),
+                        child: SizedBox(
+                          width: 400,
+                          height: 300,
                           child: Stack(
+                            alignment: Alignment.bottomCenter,
                             children: [
-                              for (var moneda in monedas)
-                                Positioned(
-                                  left: moneda.x.toDouble(),
-                                  top: moneda.y.toDouble(),
-                                  child: Container(
-                                    width: monedaSize,
-                                    height: monedaSize,
-                                    decoration: const BoxDecoration(
-                                      color: Colors.amber,
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                ),
-                              // Personaje con GIF recortado en forma circular perfecta (ClipOval)
+                              Container(
+                                height: 2,
+                                color: Colors.purpleAccent,
+                              ),
                               Positioned(
-                                left: playerX,
-                                top: playerY,
-                                child: SizedBox(
-                                  width: playerSize,
-                                  height: playerSize,
-                                  child: ClipOval(
-                                    child: Image.asset(
-                                      'assets/games/dinorain/DinoRain.gif',
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (context, error, stackTrace) => const Icon(
-                                        Icons.circle, 
-                                        size: 30, 
-                                        color: Colors.yellow,
-                                      ),
-                                    ),
+                                left: obstacleX,
+                                bottom: 0,
+                                child: Container(
+                                  width: obstacleWidth,
+                                  height: obstacleHeight,
+                                  decoration: BoxDecoration(
+                                    color: Colors.redAccent,
+                                    borderRadius: BorderRadius.circular(6),
                                   ),
                                 ),
                               ),
                               Positioned(
-                                left: fantasmaX,
-                                top: fantasmaY,
+                                left: 50,
+                                bottom: -playerY,
                                 child: Container(
-                                  width: playerSize,
-                                  height: playerSize,
+                                  width: 35,
+                                  height: 35,
                                   decoration: const BoxDecoration(
-                                    color: Colors.redAccent,
                                     shape: BoxShape.circle,
                                   ),
-                                  child: const Center(
-                                    child: Icon(Icons.pest_control, size: 20, color: Colors.white),
+                                  child: ClipOval(
+                                    child: Image.asset(
+                                      'assets/games/dinorain/dinoraininicio1.gif',
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (context, error, stackTrace) => const Icon(
+                                        Icons.star, 
+                                        size: 30, 
+                                        color: Colors.amber,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -383,23 +370,25 @@ class _JuegoPacmanScreenState extends State<JuegoPacmanScreen> with SingleTicker
                           child: Container(
                             padding: const EdgeInsets.all(20),
                             decoration: BoxDecoration(
-                              color: Colors.grey[900],
+                              color: const Color(0xFF2C2C2C),
                               borderRadius: BorderRadius.circular(15),
-                              border: Border.all(color: Colors.indigo, width: 1.5),
-                              boxShadow: [const BoxShadow(color: Colors.black54, blurRadius: 10)],
+                              boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 10)],
                             ),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  isGameOver ? '¡Atrapado!' : 'Laberinto Retro',
-                                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.yellow),
+                                  isGameOver ? '¡Juego Terminado!' : 'Dino Salto',
+                                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.purpleAccent),
                                 ),
                                 const SizedBox(height: 10),
+                                Text(
+                                  'Tu récord actual: $recordSalto',
+                                  style: const TextStyle(fontSize: 16, color: Colors.amberAccent, fontWeight: FontWeight.w600),
+                                ),
+                                const SizedBox(height: 5),
                                 if (isGameOver) ...[
-                                  Text('Puntuación final: $score', style: const TextStyle(fontSize: 18, color: Colors.white)),
-                                  const SizedBox(height: 3),
-                                  Text('Mejor Récord: $recordPersonal', style: const TextStyle(fontSize: 14, color: Colors.amber)),
+                                  Text('Puntuación final: $score', style: const TextStyle(fontSize: 18, color: Colors.white70)),
                                   const SizedBox(height: 5),
                                   Text(
                                     'EXP disponible: +$expCalculada', 
@@ -408,14 +397,14 @@ class _JuegoPacmanScreenState extends State<JuegoPacmanScreen> with SingleTicker
                                 ],
                                 const SizedBox(height: 20),
                                 ElevatedButton(
-                                  style: ElevatedButton.styleFrom(backgroundColor: Colors.indigo[700]),
+                                  style: ElevatedButton.styleFrom(backgroundColor: Colors.purple[700]),
                                   onPressed: _iniciarJuego,
                                   child: Text(isGameOver ? 'Jugar de nuevo' : 'Comenzar Juego', style: const TextStyle(color: Colors.white)),
                                 ),
                                 if (isGameOver && _isAdLoaded && !_anuncioVistoEstaPartida) ...[
                                   const SizedBox(height: 10),
                                   ElevatedButton.icon(
-                                    style: ElevatedButton.styleFrom(backgroundColor: Colors.green[700]),
+                                    style: ElevatedButton.styleFrom(backgroundColor: Colors.green[800]),
                                     onPressed: () {
                                       _rewardedAd?.show(
                                         onUserEarnedReward: (ad, reward) {
@@ -443,15 +432,6 @@ class _JuegoPacmanScreenState extends State<JuegoPacmanScreen> with SingleTicker
                 ),
               ),
             ),
-            Container(
-              color: Colors.grey[900],
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              alignment: Alignment.center,
-              child: const Text(
-                "🎮 Desliza en cualquier dirección para moverte",
-                style: TextStyle(color: Colors.amberAccent, fontSize: 13, fontWeight: FontWeight.w500),
-              ),
-            ),
             if (_isBannerLoaded && _bannerAd != null)
               Container(
                 height: _bannerAd!.size.height.toDouble(),
@@ -461,7 +441,7 @@ class _JuegoPacmanScreenState extends State<JuegoPacmanScreen> with SingleTicker
             else
               Container(
                 height: 50,
-                color: Colors.black12,
+                color: const Color(0xFF1F1F1F),
                 alignment: Alignment.center,
                 child: const Text(
                   "Cargando anuncio...",

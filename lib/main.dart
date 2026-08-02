@@ -1,19 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'screens/home_screen.dart'; // Asegúrate de que este sea el nombre correcto de tu archivo
-import 'package:money_rain/screens/login_screen.dart'; // O simplemente 'screens/login_screen.dart'
+import 'screens/inicio/home_screen.dart'; 
+import 'package:money_rain/screens/inicio/login_screen.dart'; 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:timezone/data/latest.dart' as tz;
-import 'package:timezone/timezone.dart' as tz;
+import 'package:money_rain/services/notification_service.dart';
+import 'package:money_rain/screens/comunidad/mis_apps_screen.dart'; // 👈 Asegúrate de importar tu pantalla
 
-final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin = FlutterLocalNotificationsPlugin();
+// 1. Creamos una llave global para controlar la navegación sin requerir el 'context' directamente
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  tz.initializeTimeZones();
-  tz.setLocalLocation(tz.getLocation(tz.local.name));
   
   try {
     await Firebase.initializeApp();
@@ -24,25 +23,27 @@ void main() async {
     print("Error al inicializar Firebase: $e");
   }
 
-    const AndroidInitializationSettings initializationSettingsAndroid =
-          AndroidInitializationSettings('@mipmap/ic_launcher');
+  // 2. Inicializamos el servicio pasándole la función que detectará cuando toquen la notificación
+  await NotificationService.init(onNotificationTap: (NotificationResponse response) {
+    if (response.payload == 'ir_a_mis_apps') {
+      // Navegamos directamente a la pantalla de Mis Apps
+      navigatorKey.currentState?.push(
+        MaterialPageRoute(builder: (context) => const MisAppsScreen()),
+      );
+    }
+  });
 
-    const InitializationSettings initializationSettings =
-        InitializationSettings(android: initializationSettingsAndroid);
+  final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin = FlutterLocalNotificationsPlugin();
+  const AndroidNotificationChannel channel = AndroidNotificationChannel(
+    'channel_id_diario', 
+    'Recordatorios Diarios',
+    description: 'Canal para recordatorios diarios de tus apps',
+    importance: Importance.max,
+  );
 
-    await flutterLocalNotificationsPlugin.initialize(initializationSettings);
-
-    // 1. Define el canal
-    const AndroidNotificationChannel channel = AndroidNotificationChannel(
-      'channel_id_diario', // Este ID debe ser idéntico al de notification_service.dart
-      'Recordatorios Diarios',
-      importance: Importance.max,
-    );
-
-    // 2. Registra el canal en el plugin (necesario para Android 8+)
-    await flutterLocalNotificationsPlugin
-        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
-        ?.createNotificationChannel(channel);
+  await flutterLocalNotificationsPlugin
+      .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+      ?.createNotificationChannel(channel);
 
   runApp(const MoneyRainApp());
 }
@@ -55,10 +56,12 @@ class MoneyRainApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'MoneyRain',
-      home: const AuthGate(), // Aquí debe ir el nombre de la clase de tu pantalla principal
+      navigatorKey: navigatorKey, // 👈 3. Asignamos la llave global aquí
+      home: const AuthGate(), 
     );
   }
 }
+
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
 
@@ -67,14 +70,16 @@ class AuthGate extends StatelessWidget {
     return StreamBuilder<User?>(
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {
-        // Si el usuario ya está autenticado, enviamos al HomeScreen
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
         if (snapshot.hasData) {
           return const HomeScreen();
         }
-        // Si no, enviamos al LoginScreen
         return const LoginScreen();
       },
     );
   }
 }
-

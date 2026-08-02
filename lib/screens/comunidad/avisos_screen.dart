@@ -16,9 +16,9 @@ class _AvisosScreenState extends State<AvisosScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text("Avisos", style: TextStyle(fontWeight: FontWeight.bold)),
+        title: const Text("Avisos", style: TextStyle(fontWeight: FontWeight.bold, )),
         backgroundColor: Colors.purple[800],
-        foregroundColor: Colors.white,
+        foregroundColor: const Color.fromARGB(255, 255, 255, 255),
       ),
       body: StreamBuilder<QuerySnapshot>(
         // Ordenamos por fecha para que el más nuevo salga primero

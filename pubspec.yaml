@@ -36,6 +36,7 @@ dependencies:
   cloud_firestore: ^5.2.0
   google_sign_in: ^6.2.1
   cupertino_icons: ^1.0.8
+  url_launcher: ^6.3.1
   intl: ^0.19.0
   badges: ^3.1.2
   google_mobile_ads: ^6.0.0
@@ -46,6 +47,8 @@ dependencies:
   flutter_image_compress: ^2.5.0
   image_picker: ^1.1.2
   firebase_storage: ^12.4.2
+  connectivity_plus: ^7.3.1
+  firebase_messaging: ^15.1.3 # (o la versión más reciente compatible)
   
 
 dev_dependencies:
@@ -110,3 +113,4 @@ flutter:
     - assets/images/banners/Nivel4/
     - assets/images/banners/Nivel8/
     - assets/games/dinorain/
+    - assets/logos/
