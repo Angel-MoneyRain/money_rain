@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:money_rain/screens/comunidad/mis_apps_screen.dart';
 import 'package:money_rain/screens/pantalla_principal_apps/allapps_screen.dart';
 import 'package:money_rain/screens/pantalla_principal_apps/categories_screen.dart';
 import 'package:money_rain/screens/pantalla_principal_apps/filters_screen.dart';
@@ -17,10 +18,26 @@ class AppsScreen extends StatefulWidget {
 
 class _AppsScreenState extends State<AppsScreen> {
   final List<Map<String, dynamic>> opciones = [
-    {'title': 'Todas las aplicaciones', 'icon': Icons.apps_outlined},
-    {'title': 'Categorías', 'icon': Icons.category_outlined},
-    {'title': 'Métodos de retiro de Apps', 'icon': Icons.payments_outlined},
-    {'title': 'Filtros', 'icon': Icons.filter_list},
+    {
+      'title': 'Todas las aplicaciones', 
+      'icon': Icons.apps_rounded, 
+      'color': Colors.blueAccent
+    },
+    {
+      'title': 'Categorías', 
+      'icon': Icons.category_rounded, 
+      'color': Colors.pinkAccent
+    },
+    {
+      'title': 'Métodos de retiro de Apps', 
+      'icon': Icons.account_balance_wallet_rounded, 
+      'color': Colors.green
+    },
+    {
+      'title': 'Filtros', 
+      'icon': Icons.tune_rounded, 
+      'color': Colors.amber.shade800
+    },
   ];
 
   RewardedAd? _rewardedAd;
@@ -212,7 +229,7 @@ class _AppsScreenState extends State<AppsScreen> {
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
-                color: Color.fromARGB(255, 144, 17, 166),
+                color: Color.fromARGB(255, 128, 13, 148),
               ),
             ),
           ),
@@ -223,19 +240,35 @@ class _AppsScreenState extends State<AppsScreen> {
             padding: const EdgeInsets.all(10),
             itemCount: opciones.length,
             itemBuilder: (context, index) {
+              final opcion = opciones[index];
               return Card(
                 elevation: 2,
                 margin: const EdgeInsets.symmetric(vertical: 8),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 child: ListTile(
-                  leading: Icon(opciones[index]['icon'], color: Colors.purple[800]),
+                  // Icono con su propio contenedor circular y color distintivo
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: (opcion['color'] as Color).withOpacity(0.15),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      opcion['icon'], 
+                      color: opcion['color'],
+                      size: 24,
+                    ),
+                  ),
                   title: Text(
-                    opciones[index]['title'],
-                    style: const TextStyle(fontWeight: FontWeight.w500),
+                    opcion['title'],
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: Colors.grey.shade800, // Letras con un tono más nítido
+                    ),
                   ),
                   trailing: const Icon(Icons.arrow_forward_ios, size: 16, color: Colors.grey),
                   onTap: () {
-                    String opcionSeleccionada = opciones[index]['title'];
+                    String opcionSeleccionada = opcion['title'];
 
                     if (opcionSeleccionada == 'Todas las aplicaciones') {
                       Navigator.push(
@@ -265,15 +298,61 @@ class _AppsScreenState extends State<AppsScreen> {
           ),
         ),
 
+        // Contenedor compacto para el botón circular y el gif a un costado
         SizedBox(
-          height: 110,
-          child: Center(
-            child: Image.asset(
-              'assets/games/dinorain/dinoraininicio.gif',
-              fit: BoxFit.contain,
-              errorBuilder: (context, error, stackTrace) {
-                return const SizedBox.shrink(); 
-              },
+          height: 100,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16.0),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                // 1. El Gif queda a la izquierda
+                Expanded(
+                  child: Center(
+                    child: Image.asset(
+                      'assets/games/dinorain/dinoraininicio.gif',
+                      height: 90,
+                      fit: BoxFit.contain,
+                      errorBuilder: (context, error, stackTrace) {
+                        return const SizedBox.shrink(); 
+                      },
+                    ),
+                  ),
+                ),
+
+                const SizedBox(width: 20),
+
+                // 2. Botón circular con icono de celular a la derecha
+                Transform.translate(
+                  offset: const Offset(-18, 0), // 👈 Modifica el primer número si quieres moverlo a la izq (-) o der (+)
+                  child: Tooltip(
+                    message: 'Mis Apps Favoritas',
+                    child: InkWell(
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (context) => const MisAppsScreen()),
+                        );
+                      },
+                      borderRadius: BorderRadius.circular(35),
+                      child: Container(
+                        width: 80,
+                        height: 80,
+                        decoration: BoxDecoration(
+                          color: Colors.deepOrange.withOpacity(0.12),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.deepOrange, width: 2),
+                        ),
+                        child: const Icon(
+                          Icons.smartphone_rounded, // 👈 Icono de celular cambiado
+                          color: Colors.deepOrange,
+                          size: 32,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

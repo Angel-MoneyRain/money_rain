@@ -3,8 +3,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:money_rain/screens/utils/app_detalle_screen.dart';
-import 'package:money_rain/services/notification_service.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -16,15 +14,12 @@ class MisAppsScreen extends StatefulWidget {
 }
 
 class _MisAppsScreenState extends State<MisAppsScreen> {
-  bool alarmaGeneralActiva = false;
   BannerAd? _bannerAd;
   bool _isBannerAdLoaded = false;
 
   @override
   void initState() {
     super.initState();
-    _pedirPermisoNotificacion();
-    _cargarEstadoNotificaciones();
     _verificarYResetearCheckInsUsuario();
     _crearBannerAd();
   }
@@ -52,31 +47,6 @@ class _MisAppsScreenState extends State<MisAppsScreen> {
         },
       ),
     )..load();
-  }
-
-  Future<void> _pedirPermisoNotificacion() async {
-    final status = await Permission.notification.status;
-    if (!status.isGranted) {
-      await Permission.notification.request();
-    }
-  }
-
-  Future<void> _cargarEstadoNotificaciones() async {
-    final userId = FirebaseAuth.instance.currentUser?.uid;
-    if (userId == null) return;
-    
-    DocumentSnapshot userDoc = await FirebaseFirestore.instance.collection('usuarios').doc(userId).get();
-    if (userDoc.exists) {
-      var data = userDoc.data() as Map<String, dynamic>;
-      if (data.containsKey('notificacionesActivadas')) {
-        setState(() {
-          alarmaGeneralActiva = data['notificacionesActivadas'];
-          if (alarmaGeneralActiva) {
-            NotificationService.programarNotificacionesDiariasFijas();
-          }
-        });
-      }
-    }
   }
 
   Future<void> _verificarYResetearCheckInsUsuario() async {
@@ -155,59 +125,38 @@ class _MisAppsScreenState extends State<MisAppsScreen> {
     final String userId = FirebaseAuth.instance.currentUser?.uid ?? '';
 
     return Scaffold(
-      appBar: AppBar(title: const Text("Mis Apps & Recordatorios")),
+      appBar: AppBar(title: const Text("Mis Apps Favoritas")),
       body: Column(
         children: [
-          // Tarjeta superior mejorada: más estilizada, con color y tipografía clara
+          // Sección desplegable compacta para ahorrar espacio
           Container(
             margin: const EdgeInsets.all(12.0),
-            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
             decoration: BoxDecoration(
-              color: Colors.deepOrange.withOpacity(0.08),
+              color: Colors.blue.withOpacity(0.08),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.deepOrange.withOpacity(0.3)),
+              border: Border.all(color: Colors.blue.withOpacity(0.3)),
             ),
-            child: Row(
-              children: [
-                const Icon(Icons.notifications_active_rounded, color: Colors.deepOrange, size: 28),
-                const SizedBox(width: 12),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        "Recordatorios Diarios",
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.deepOrange),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        "Se te avisará a las 9:00 AM y 6:00 PM",
-                        style: TextStyle(fontSize: 12, color: Colors.black54),
-                      ),
-                    ],
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: ExpansionTile(
+                leading: const Icon(Icons.info_outline_rounded, color: Colors.blue),
+                title: const Text(
+                  "No olvides entrar a tus apps favoritas",
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.black87),
+                ),
+                children: const [
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(16.0, 0.0, 16.0, 16.0),
+                    child: Text(
+                      "Puedes marcar las apps a las que ya entraste (o desmarcarlas) para llevar un control. No te preocupes por desmarcarlas al día siguiente, esto se hace automáticamente.",
+                      style: TextStyle(fontSize: 13, color: Colors.black87, height: 1.3),
+                    ),
                   ),
-                ),
-                Switch(
-                  value: alarmaGeneralActiva,
-                  activeColor: Colors.deepOrange,
-                  onChanged: (bool value) async {
-                    setState(() => alarmaGeneralActiva = value);
-                    final userId = FirebaseAuth.instance.currentUser!.uid;
-                    await FirebaseFirestore.instance.collection('usuarios').doc(userId).update({
-                      'notificacionesActivadas': value,
-                    });
-                    
-                    if (value) {
-                      await NotificationService.programarNotificacionesDiariasFijas();
-                    } else {
-                      await NotificationService.cancelarAlarmasDiarias();
-                    }
-                  },
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-          
+
           Expanded(
             child: StreamBuilder<DocumentSnapshot>(
               stream: FirebaseFirestore.instance.collection('usuarios').doc(userId).snapshots(),

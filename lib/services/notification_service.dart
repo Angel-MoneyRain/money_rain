@@ -1,14 +1,32 @@
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:permission_handler/permission_handler.dart';
 
+// Función global requerida por Firebase Messaging para procesar notificaciones en segundo plano/app cerrada
+@pragma('vm:entry-point')
+Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  print("Notificación recibida en segundo plano: ${message.messageId}");
+}
+
 class NotificationService {
   static final FlutterLocalNotificationsPlugin _notificationsPlugin = FlutterLocalNotificationsPlugin();
 
   static Future<void> init({void Function(NotificationResponse)? onNotificationTap}) async {
-    tz.initializeTimeZones();
+
+    String? token = await FirebaseMessaging.instance.getToken();
+      print("TOKEN DE PRUEBA FCM: $token");
+          tz.initializeTimeZones();
     
+    // Configurar la zona horaria local del dispositivo
+    try {
+      // Asignamos la zona local predeterminada directamente
+      tz.setLocalLocation(tz.getLocation('America/Mexico_City')); 
+    } catch (e) {
+      print("No se pudo configurar la zona horaria: $e");
+    }
+
     const AndroidInitializationSettings initializationSettingsAndroid =
         AndroidInitializationSettings('@mipmap/ic_launcher');
 
@@ -24,23 +42,76 @@ class NotificationService {
         }
       },
     );
+
+    // --- CONFIGURACIÓN DE FIREBASE MESSAGING (PUSH) ---
+    FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+
+    // Solicitar permisos de Firebase Messaging
+    NotificationSettings settings = await FirebaseMessaging.instance.requestPermission(
+      alert: true,
+      badge: true,
+      sound: true,
+    );
+
+    if (settings.authorizationStatus == AuthorizationStatus.authorized) {
+      print('Permiso de notificaciones Push concedido por el usuario.');
+    }
+
+    // Escuchar notificaciones Push mientras la app está abierta en primer plano
+    FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+      RemoteNotification? notification = message.notification;
+      AndroidNotification? android = message.notification?.android;
+
+      if (notification != null && android != null) {
+        mostrarNotificacionInstantanea(
+          id: notification.hashCode,
+          titulo: notification.title ?? '',
+          cuerpo: notification.body ?? '',
+          payload: message.data['screen'] ?? '',
+        );
+      }
+    });
+
+    // Suscribir a todos los usuarios al tema general "todos" para sorteos y avisos
+    await FirebaseMessaging.instance.subscribeToTopic("todos");
+  }
+
+  // Método para mostrar una notificación nativa en la barra superior al instante
+  static Future<void> mostrarNotificacionInstantanea({
+    required int id,
+    required String titulo,
+    required String cuerpo,
+    String? payload,
+  }) async {
+    const AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
+      'channel_id_diario',
+      'Recordatorios y Avisos',
+      channelDescription: 'Canal para avisos y sorteos de MoneyRain',
+      importance: Importance.max,
+      priority: Priority.high,
+      playSound: true,
+      enableVibration: true,
+    );
+
+    await _notificationsPlugin.show(
+      id,
+      titulo,
+      cuerpo,
+      const NotificationDetails(android: androidDetails),
+      payload: payload,
+    );
   }
 
   // Método para programar las dos notificaciones fijas del día (09:00 AM y 06:00 PM)
   static Future<void> programarNotificacionesDiariasFijas() async {
-    await init();
-    
-    // 1. Pedir permiso de notificación normal
     final status = await Permission.notification.request();
     if (!status.isGranted) {
       print("Error: Permiso de notificación denegado por el usuario.");
       return;
     }
 
-    // 2. 👈 VERIFICAR PERMISO DE ALARMAS EXACTAS (Obligatorio en Android 13/14+)
     final exactAlarmStatus = await Permission.scheduleExactAlarm.status;
     if (!exactAlarmStatus.isGranted) {
-      // Si no está concedido, lo solicitamos al usuario
       await Permission.scheduleExactAlarm.request();
     }
 

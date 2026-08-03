@@ -178,7 +178,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 'experiencia': nuevaExp,
                 'level': nuevoNivel,
                 'nivel': nuevoNivel,
-                'anunciosVistosTotal': FieldValue.increment(1), // 👈 ¡Aquí se suma a tu contador general!
+                'anunciosVistosTotal': FieldValue.increment(1), 
               });
 
               // Registrar que este usuario ya usó el código
@@ -199,7 +199,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
         _rewardedAd = null;
         _isAdLoaded = false;
       } else {
-        // Si el anuncio aún no carga, le avisamos al usuario
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -318,12 +317,13 @@ class _CommunityScreenState extends State<CommunityScreen> {
       body: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
         children: [
-          _buildCommunityButton(context, "Avisos", Icons.notifications, const AvisosScreen()),
-          _buildCommunityButton(context, "Sorteos", Icons.card_giftcard, const SorteosScreen()),
-          _buildCommunityButton(context, "Tu espacio", Icons.person, const ProfileScreen()),
+          // 🎨 Tarjetas principales con iconos coloridos y tipografía más suave
+          _buildCommunityButton(context, "Avisos", Icons.notifications_rounded, Colors.orangeAccent, const AvisosScreen()),
+          _buildCommunityButton(context, "Sorteos", Icons.card_giftcard_rounded, Colors.pinkAccent, const SorteosScreen()),
+          _buildCommunityButton(context, "Tu espacio", Icons.person_rounded, Colors.deepPurpleAccent, const ProfileScreen()),
           
           Card(
-            elevation: 2.5,
+            elevation: 2,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             margin: const EdgeInsets.only(bottom: 14),
             child: Padding(
@@ -420,13 +420,21 @@ class _CommunityScreenState extends State<CommunityScreen> {
           Card(
             margin: const EdgeInsets.only(bottom: 10),
             color: Colors.amber[100], 
-            elevation: 2.5,
+            elevation: 2,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             child: ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-              leading: const Icon(Icons.star_rounded, size: 28, color: Colors.orangeAccent),
+              leading: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.orange.withOpacity(0.15),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.star_rounded, size: 24, color: Colors.orangeAccent),
+              ),
               title: const Text(
                 "Gana EXP", 
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.black87),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.black87),
               ),
               subtitle: const Text(
                 "Mira un anuncio y gana +5 EXP",
@@ -443,15 +451,31 @@ class _CommunityScreenState extends State<CommunityScreen> {
     );
   }
 
-  Widget _buildCommunityButton(BuildContext context, String title, IconData icon, Widget destination) {
+  // 🛠️ Widget actualizado para las tarjetas principales con fondo circular y letras estilizadas
+  Widget _buildCommunityButton(BuildContext context, String title, IconData icon, Color color, Widget destination) {
     return Card(
       elevation: 2,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       margin: const EdgeInsets.only(bottom: 14), 
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-        leading: Icon(icon, size: 28, color: Colors.purple[800]), 
-        title: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)), 
-        trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+        leading: Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: color.withOpacity(0.15),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, size: 24, color: color), 
+        ),
+        title: Text(
+          title, 
+          style: TextStyle(
+            fontSize: 16, 
+            fontWeight: FontWeight.w600, // 👈 Letras más estilizadas y menos gruesas
+            color: Colors.grey.shade800,
+          ),
+        ), 
+        trailing: const Icon(Icons.arrow_forward_ios, size: 16, color: Colors.grey),
         onTap: () {
           Navigator.push(
             context,

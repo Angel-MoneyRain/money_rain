@@ -6,9 +6,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:money_rain/services/notification_service.dart';
-import 'package:money_rain/screens/comunidad/mis_apps_screen.dart'; // 👈 Asegúrate de importar tu pantalla
+import 'package:money_rain/screens/comunidad/mis_apps_screen.dart';
 
-// 1. Creamos una llave global para controlar la navegación sin requerir el 'context' directamente
+// Llave global para controlar la navegación sin requerir el 'context' directamente
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 void main() async {
@@ -23,27 +23,29 @@ void main() async {
     print("Error al inicializar Firebase: $e");
   }
 
-  // 2. Inicializamos el servicio pasándole la función que detectará cuando toquen la notificación
-  await NotificationService.init(onNotificationTap: (NotificationResponse response) {
-    if (response.payload == 'ir_a_mis_apps') {
-      // Navegamos directamente a la pantalla de Mis Apps
-      navigatorKey.currentState?.push(
-        MaterialPageRoute(builder: (context) => const MisAppsScreen()),
-      );
-    }
-  });
-
+  // 1. Crear canal de notificaciones para Android con alta prioridad
   final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin = FlutterLocalNotificationsPlugin();
   const AndroidNotificationChannel channel = AndroidNotificationChannel(
     'channel_id_diario', 
-    'Recordatorios Diarios',
-    description: 'Canal para recordatorios diarios de tus apps',
+    'Recordatorios y Avisos',
+    description: 'Canal para avisos y sorteos de MoneyRain',
     importance: Importance.max,
+    playSound: true,
+    enableVibration: true,
   );
 
   await flutterLocalNotificationsPlugin
       .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
       ?.createNotificationChannel(channel);
+
+  // 2. Inicializamos el servicio pasándole la función que detectará cuando toquen la notificación
+  await NotificationService.init(onNotificationTap: (NotificationResponse response) {
+    if (response.payload == 'ir_a_mis_apps') {
+      navigatorKey.currentState?.push(
+        MaterialPageRoute(builder: (context) => const MisAppsScreen()),
+      );
+    }
+  });
 
   runApp(const MoneyRainApp());
 }
@@ -56,7 +58,7 @@ class MoneyRainApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'MoneyRain',
-      navigatorKey: navigatorKey, // 👈 3. Asignamos la llave global aquí
+      navigatorKey: navigatorKey,
       home: const AuthGate(), 
     );
   }

@@ -518,8 +518,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         elevation: 2,
                         child: ListTile(
                           leading: const Icon(Icons.star_rounded, color: Colors.amber, size: 32),
-                          title: const Text("Mis Apps & Recordatorios"),
-                          subtitle: const Text("Administra tus apps favoritas y activa alarmas diarias"),
+                          title: const Text("Mis Apps favoritas"),
+                          subtitle: const Text("Administra tus apps favoritas y recuerda hacer tus check-in"),
                           trailing: const Icon(Icons.arrow_forward_ios, size: 16, color: Colors.amber),
                           onTap: () {
                             Navigator.push(
