@@ -452,7 +452,7 @@ class _AdminReportesScreenState extends State<AdminReportesScreen> {
                                     await FirebaseFirestore.instance.collection('notificaciones').add({
                                       'userId': finalAutorId,
                                       'titulo': '⚠️ Advertencia de Moderación',
-                                      'mensaje': 'Uno de tus comprobantes ha sido reportado por no ser válido.',
+                                      'mensaje': 'No debes subir imagenes que no sean pruebas de pago o tu cuenta será baneada',
                                       'tipo': 'advertencia',
                                       'leido': false,
                                       'fecha': FieldValue.serverTimestamp(),

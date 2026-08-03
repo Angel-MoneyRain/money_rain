@@ -84,7 +84,7 @@ class _NivelInfoScreenState extends State<NivelInfoScreen> {
                     _ActionRow(actionText: 'Entrar al link de la app (Ficha técnica)', expText: '+1 exp'),
                     _ActionRow(actionText: 'Entrar al link de YT (Ficha técnica)', expText: '+1 exp'),
                     _ActionRow(actionText: 'Cada 100 puntos en minijuegos', expText: '+1 exp'),
-                    _ActionRow(actionText: 'Códigos de EXP', expText: 'Aleatorio'),
+                    _ActionRow(actionText: 'Ingresando Códigos de EXP: Los consigues en los vídeos/en vivos del canal, en redes sociales y más)', expText: 'Aleatorio'),
                   ],
                 ),
                 const SizedBox(height: 12),
